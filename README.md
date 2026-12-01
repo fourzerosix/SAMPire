@@ -1,5 +1,7 @@
 ![SAMPire](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/sampire-header.jpg)
 
+---
+
 <h1 align="center">SAMPire</h1>
 <p align="center"><b>The sampler that bites back.</b><br>
 A terminal sampler, chopper and drum machine with a 24-pad MPC-style grid, a real mixing console, and a creative engine that does the digging for you.</p>
