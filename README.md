@@ -18,7 +18,7 @@ A terminal sampler, chopper and drum machine with a 24-pad MPC-style grid, a rea
 
 ---
 
-Remember the first time you stood in front of an MPC60 and a four-second drum break turned into sixteen pads under your fingers? Remember the SP-1200's crunchy 12-bit grit, the SP-303 you hid in a gig bag, the SP-404 that made every bedroom a record label? SAMPire puts that whole workflow in a terminal window: **load a sound, chop it, drop the chops on pads, play them, sequence them, mix them on a console, and record what comes out.**
+Remember the first time you stood in front of an MPC60 and a four-second drum break turned into sixteen pads under your fingers? Remember the SP-1200's crunchy 12-bit grit, the MPC2000XL you hauled over to your friend's house just to sample his parents records, the SP-404 that made every bedroom a record label? SAMPire puts that whole workflow in a terminal window: **load a sound, chop it, drop the chops on pads, play them, sequence them, mix them on a console, and record what comes out.**
 
 It looks like [DanEQ](https://github.com/fourzerosix/DanEQ)'s louder cousin: boxed panels, a btop-style `Esc` menu, 35 color themes, solid pads, real faders. It runs over SSH and ThinLinc. It has no GUI toolkit, no GPU and no cloud. And it ships with 35 sounds of its own, so the first thing you do is make a beat, not hunt for a sample.
 
