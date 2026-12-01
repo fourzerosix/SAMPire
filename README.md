@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/sampire-header.jpg" alt="SAMPire" width="100%">
+  <img src="https://github.com/fourzerosix/SAMPire/blob/main/assets/images/sampire-header.jpg" alt="SAMPire" width="100%">
 </p>
 
 <h1 align="center">SAMPire</h1>
