@@ -25,7 +25,7 @@ KIT_ORDER = ["kick", "snare", "hat", "open_hat", "tom", "perc", "bass", "tone"]
 
 @dataclass
 class KitParams:
-    pads: int = 16
+    pads: int = 24
     mode: str = "hybrid"                 # transient | hybrid | grid | equal | silence
     sensitivity: float = 0.5
     experimental: float = 0.3            # 0 = leave every chop alone, 1 = transform nearly all of them
@@ -106,11 +106,6 @@ def select_slices(asset: AudioAsset, slices: List[Slice], p: KitParams, rng: np.
         pick = rest.pop(best_i)
         chosen.append(pick)
         vecs.append(_vector(pick[2]))
-    if len(chosen) < p.pads and cand:                    # fewer slices than pads: reuse the strongest
-        k = 0
-        while len(chosen) < p.pads:
-            chosen.append(cand[k % len(cand)])
-            k += 1
     return [(sl, feat) for _, sl, feat in chosen]
 
 
@@ -396,7 +391,7 @@ def parse_instruction(text: str) -> dict:
     k = plan["kit"]
     n = _num(t, r"(\d+|one|two|three|four|five|six|eight|twelve|sixteen)\s*(?:pieces|chops|slices|pads|parts)")
     if n:
-        k["pads"] = int(np.clip(n, 2, 16))
+        k["pads"] = int(np.clip(n, 2, 24))
     ops: List[str] = []
     for word, op in (("reverse", "reverse"), ("backwards", "reverse"), ("pitch down", "pitch_down"), ("lower", "pitch_down"),
                      ("pitch up", "pitch_up"), ("higher", "pitch_up"), ("stretch", "stretch"), ("stutter", "stutter"),

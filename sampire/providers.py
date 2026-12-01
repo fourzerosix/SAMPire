@@ -45,7 +45,7 @@ def validate_plan(plan: dict) -> dict:
     if isinstance(k, dict):
         kit = out["kit"]
         if "pads" in k:
-            kit["pads"] = _clamp(k["pads"], 2, 16, int, 16)
+            kit["pads"] = _clamp(k["pads"], 2, 24, int, 24)
         if k.get("mode") in MODES:
             kit["mode"] = k["mode"]
         for key in ("sensitivity", "experimental", "keep_original"):

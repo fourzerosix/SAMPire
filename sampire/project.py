@@ -25,7 +25,7 @@ from .config import DEFAULT_BPM, NUM_BANKS, PADS_PER_BANK, SAMPLE_RATE
 from .pad import Bank, Pad, make_banks
 from .sequencer import Pattern
 
-FORMAT = 1
+FORMAT = 2
 AUTOSAVE_KEEP = 5
 
 
@@ -106,9 +106,31 @@ class Project:
         self._apply(json.loads(self._redo.pop()))
         return True
 
+    def _migrate_pads(self, old: int) -> None:
+        """Projects saved with `old` pads per bank: keep every pad in the same bank and slot, renumber global indices."""
+        for bank in self.banks:
+            slots = {p.index % old: p for p in bank.pads if p.index // old == bank.index}
+            new = []
+            for s in range(PADS_PER_BANK):
+                p = slots.get(s)
+                if p is None:
+                    from .pad import Pad
+
+                    p = Pad(index=bank.index * PADS_PER_BANK + s)
+                p.index = bank.index * PADS_PER_BANK + s
+                if p.midi_note and 36 <= p.midi_note <= 36 + 64 + 27:
+                    p.midi_note = 36 + p.index if 36 + p.index <= 127 else -1
+                new.append(p)
+            bank.pads = new
+        for pat in self.patterns.values():
+            for e in pat.events:
+                e.pad = (e.pad // old) * PADS_PER_BANK + (e.pad % old)
+            pat.pad_offset = {(k // old) * PADS_PER_BANK + (k % old): v for k, v in pat.pad_offset.items()}
+            pat.touch()
+
     def _model(self) -> dict:
         return {
-            "format": FORMAT, "name": self.name, "sr": self.sr, "bpm": self.bpm, "swing": self.swing, "seed": self.seed,
+            "format": FORMAT, "pads_per_bank": PADS_PER_BANK, "name": self.name, "sr": self.sr, "bpm": self.bpm, "swing": self.swing, "seed": self.seed,
             "mode": self.mode, "current_pattern": self.current_pattern, "song": [[n, r] for n, r in self.song],
             "fx": self.fx_settings, "midi_map": self.midi_map, "banks": [b.to_dict() for b in self.banks],
             "patterns": {k: v.to_dict() for k, v in self.patterns.items()},
@@ -124,8 +146,11 @@ class Project:
         self.song = [(n, int(r)) for n, r in m.get("song", [])]
         self.fx_settings = m.get("fx", {})
         self.midi_map = m.get("midi_map", {})
+        old = int(m.get("pads_per_bank", 16))
         self.banks = [Bank.from_dict(b) for b in m.get("banks", [])] or make_banks(NUM_BANKS)
         self.patterns = {k: Pattern.from_dict(v) for k, v in m.get("patterns", {}).items()} or {"P1": Pattern("P1", 1)}
+        if old != PADS_PER_BANK:
+            self._migrate_pads(old)
         self.render_all()
 
     # -- persistence

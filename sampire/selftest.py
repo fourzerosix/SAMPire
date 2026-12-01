@@ -257,14 +257,14 @@ def t_creative() -> str:
     pr = Project("c")
     a = pr.add_asset(assetmod.asset_from_array(demo.drum_break(92, 2, with_melody=True), "b"))
     rep = creative.generate_kit(pr, a, creative.KitParams(seed=1))
-    assert rep.chosen == 16 and {"kick", "snare", "hat"} <= set(rep.labels), rep
+    assert rep.chosen >= 16 and {"kick", "snare", "hat"} <= set(rep.labels), rep
     plan = creative.parse_instruction("chop it into 12 pieces, pitch some down, reverse a few, two 4-bar patterns at 95 bpm with swing")
     assert plan["kit"]["pads"] == 12 and plan["pattern"]["count"] == 2 and plan["pattern"]["bars"] == 4 and plan["bpm"] == 95.0, plan
     rep2, pats = creative.run_plan(pr, a, plan, 2)
     assert rep2.chosen == 12 and len(pats) == 2 and pr.bpm == 95.0
     fl = creative.rearrange_chops(pr, 0, 1, "shuffle", 4)
     assert len(fl.events) == 16
-    return "16 pads (%s), prompt plan executed, chop-flip ok" % ",".join(sorted(rep.labels))
+    return "%d pads (%s), prompt plan executed, chop-flip ok" % (rep.chosen, ",".join(sorted(rep.labels)))
 
 
 def t_export() -> str:
@@ -609,7 +609,7 @@ def t_midi() -> str:
 def t_providers_taste() -> str:
     bad = providers.validate_plan({"kit": {"pads": 999, "mode": "rm -rf", "ops": ["reverse", "os.system"], "evil": 1},
                                    "pattern": {"count": 99, "style": "x"}, "bpm": 1e9, "path": "/etc/passwd"})
-    assert bad["kit"] == {"pads": 16, "ops": ["reverse"]} and bad["bpm"] == 300.0 and "path" not in bad and bad["pattern"]["count"] == 8
+    assert bad["kit"] == {"pads": 24, "ops": ["reverse"]} and bad["bpm"] == 300.0 and "path" not in bad and bad["pattern"]["count"] == 8
     with tempfile.TemporaryDirectory() as d:
         script = os.path.join(d, "p.py")
         with open(script, "w") as fh:
@@ -635,7 +635,7 @@ def t_providers_taste() -> str:
         pr = Project("t")
         a = pr.add_asset(assetmod.asset_from_array(demo.drum_break(92, 2), "b"))
         base = creative.generate_kit(pr, a, creative.KitParams(seed=5, experimental=1.0))
-        assert base.chosen == 16
+        assert base.chosen >= 16
         k2 = creative.generate_kit(pr, a, creative.KitParams(seed=5, experimental=1.0, taste=True), taste_model=t)
         ops_used = [o["op"] for pd in pr.banks[0].pads for o in pd.recipe.ops]
         assert "crush" not in ops_used or ops_used.count("reverse") >= ops_used.count("crush"), ops_used
@@ -754,6 +754,129 @@ def t_soak() -> str:
     return buf.getvalue().strip().replace("soak ", "")[:110]
 
 
+# ------------------------------------------------------------------ v0.3 checks
+def t_onboard_samples() -> str:
+    from . import samples
+
+    es = samples.manifest()
+    assert len(es) >= 30, "only %d onboard samples" % len(es)
+    total = 0
+    for e in es:
+        f = samples.samples_dir() / e["file"]
+        assert f.exists(), "missing %s" % e["file"]
+        total += f.stat().st_size
+        assert e["license"] == "CC0-1.0" and e["about"], e["name"]
+        if e["kind"] == "loop" and e["name"] not in ("texture-vinyl", "texture-rain"):
+            assert e["bpm"] > 0 or e["name"] in ("funk-break-102",), e["name"]
+    assert total < 40e6, "sample set is %.0f MB" % (total / 1e6)
+    for name in (samples.DEFAULT, "lofi-keys-78", "bach-prelude-c", "voice-phrases", "kick-808"):
+        a = assetmod.load_audio(str(samples.samples_dir() / samples.find(name)["file"]))
+        assert a.sr == SR and a.frames > SR // 20 and dsp.peak(a.data) > 0.2 and np.isfinite(a.data).all(), name
+    with tempfile.TemporaryDirectory() as d:
+        lib = library.Library(os.path.join(d, "l.db"))
+        n = samples.register_in_library(lib)
+        assert n == len(es) and lib.count() == len(es)
+        kicks = lib.find("tag:kick tag:onboard")
+        assert any(r.name == "kick-808" for r in kicks), [r.name for r in kicks]
+        lo = lib.find("lofi")[0]
+        assert lo.bpm == 78 and lo.key == "D minor", (lo.bpm, lo.key)
+        assert "public-domain" in lib.find("bach")[0].tags
+        lib.close()
+    return "%d files (%.1f MB), all CC0, metadata and library tags correct" % (len(es), total / 1e6)
+
+
+def t_pads_24() -> str:
+    from .config import PADS_PER_BANK
+    from .pad import Pad
+
+    assert PADS_PER_BANK == 24
+    pr = Project("m")
+    assert pr.pad(0).midi_note == 36 and pr.pad(23).midi_note == 59 and pr.pad(24).midi_note == 60 and pr.pad(95).midi_note == -1
+    m = pr._model()
+    m["pads_per_bank"] = 16
+    for b in m["banks"]:
+        b["pads"] = b["pads"][:16]
+    m["banks"][1]["pads"][3]["index"] = 19
+    m["banks"][1]["pads"][3]["name"] = "old"
+    m["patterns"]["P1"]["events"] = [{"tick": 0, "pad": 19, "vel": 1.0}]
+    q = Project("q")
+    q._apply(m)
+    assert q.banks[1].pads[3].index == 27 and q.banks[1].pads[3].name == "old" and q.patterns["P1"].events[0].pad == 27, "migration"
+    pr = _tone_project(3)
+    pr.pad(1).mute = True
+    e = Engine(pr)
+    e.trigger(0, 1.0)
+    e.trigger(1, 1.0)
+    e.render(0.05)
+    assert {v.pad for v in e.voices} == {0}, "mute"
+    e = Engine(pr)
+    e.solo_pads = {2}
+    for i in range(3):
+        e.trigger(i, 1.0)
+    e.render(0.05)
+    assert {v.pad for v in e.voices} == {2}, "solo"
+    assert float(e.pad_level[2]) > 0.0, "pad meter"
+    return "24 pads per bank, MIDI notes 36..59 for bank A, 16-pad projects migrate, mute, solo and pad meters work"
+
+
+def t_quiet_midi() -> str:
+    import tempfile as tf
+
+    from . import _quiet
+
+    with tf.TemporaryDirectory() as d:
+        log = os.path.join(d, "err.log")
+        fd = os.open(log, os.O_WRONLY | os.O_CREAT)
+        saved = os.dup(2)
+        os.dup2(fd, 2)
+        try:
+            with _quiet.quiet_stderr():
+                os.write(2, b"ALSA lib seq_hw.c:540:(snd_seq_hw_open) open /dev/snd/seq failed: Permission denied\n")
+            os.write(2, b"visible\n")
+        finally:
+            os.dup2(saved, 2)
+            os.close(fd)
+            os.close(saved)
+        got = open(log).read()
+        assert got == "visible\n", "stderr not silenced: %r" % got
+        restore = _quiet.capture_stderr(os.path.join(d, "cap.log"))
+        os.write(2, b"ALSA noise\n")
+        restore()
+        assert "ALSA noise" in open(os.path.join(d, "cap.log")).read()
+
+    class Bad:
+        def get_input_names(self):
+            raise SystemError("MidiInAlsa::initialize: error creating ALSA sequencer client object")
+
+    m = midi.MidiManager(Engine(_tone_project(1)), backend=Bad(), poll_s=0.05)
+    msg = m.start()
+    assert msg.startswith("MIDI off") and m.state == "unavailable" and not m._run, msg
+    return "C-library stderr is silenced or logged, and a broken ALSA sequencer turns MIDI off with a plain-language reason"
+
+
+def t_themes_clips() -> str:
+    from . import clips
+    from .ui import themes
+
+    assert themes.THEME_ORDER[0] == "sampire" and len(themes.THEMES) >= 35
+    for name, th in themes.THEMES.items():
+        assert len(th["a"]) >= 2 and all(0 <= v <= 255 for rgb in th["a"] for v in rgb), name
+        assert "accent" in th and "curve" in th, name
+        assert len(themes.gradient(th["a"])) == themes.STEPS, name
+    lib = clips.library()
+    assert {"moon", "infamy", "jfk"} <= set(lib) and all(v["url"].startswith("https://") for v in lib.values())
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "x.wav")
+        assetmod.save_audio(f, demo.kick(), SR)
+        assert clips.resolve(f) == f
+    try:
+        clips.resolve("not-a-clip-name")
+        raise AssertionError("unknown clip resolved")
+    except clips.ClipError:
+        pass
+    return "%d themes valid (default sampire), %d public domain clips listed, local paths and bad names handled" % (len(themes.THEMES), len(lib))
+
+
 CHECKS += [
     ("effects rack", t_fx_rack),
     ("buses and sidechain", t_buses_sidechain),
@@ -766,6 +889,10 @@ CHECKS += [
     ("recovery and diagnostics", t_robustness),
     ("optional backends", t_optional_backends),
     ("soak", t_soak),
+    ("onboard samples", t_onboard_samples),
+    ("24 pads, mute, solo", t_pads_24),
+    ("quiet stderr, MIDI failure", t_quiet_midi),
+    ("themes and clips", t_themes_clips),
 ]
 
 

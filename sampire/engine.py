@@ -70,6 +70,8 @@ class Engine:
         self.flash = {}
         self.peak = [0.0, 0.0]
         self.bus_peak = [0.0] * NUM_BUSES
+        self.pad_level = np.zeros(128, dtype=np.float32)      # per-pad meter (envelope based), decays every block
+        self.solo_pads: set = set()
         self.cpu = 0.0
         self.underruns = 0
         self.input_overruns = 0
@@ -304,6 +306,8 @@ class Engine:
 
     def _start_voice(self, pad_index: int, vel: float, plock: Optional[dict] = None, tag: int = 0) -> None:
         pad = self.project.pad(pad_index)
+        if pad.mute or (self.solo_pads and pad_index not in self.solo_pads):
+            return
         data = pad.pick_sample(self.rng)
         if data is None:
             return
@@ -450,6 +454,12 @@ class Engine:
             mix = dsp.soft_limit(mix).astype(F32, copy=False)
         self.peak[0] = max(float(np.abs(mix[:, 0]).max()), self.peak[0] * 0.92)
         self.peak[1] = max(float(np.abs(mix[:, 1]).max()), self.peak[1] * 0.92)
+        self.pad_level *= 0.85
+        for v in self.voices:
+            if v.pad < 128:
+                lv = v.loudness() * 0.4
+                if lv > self.pad_level[v.pad]:
+                    self.pad_level[v.pad] = lv
         self.skip.write(mix)
         self.rec.write(mix)
         self.resample_rec.write(mix)

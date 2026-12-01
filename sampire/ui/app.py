@@ -14,15 +14,17 @@ import numpy as np
 
 from .. import analysis, creative, dsp, export, loops, providers, slicer, stems
 from .. import asset as assetmod
-from .. import demo, fx as fxmod, library as libmod
-from ..config import PADS_PER_BANK, PPQ, save_config
+from .. import clips, demo, fx as fxmod, library as libmod, samples
+from ..config import PAD_COLS, PAD_ROWS, PADS_PER_BANK, PPQ, save_config
 from ..engine import Engine
 from ..project import Project, ProjectError
 from ..recorder import ThresholdRecorder
 from ..taste import Taste
-from .themes import NAMES, THEMES
+from .menu import Menu
+from .themes import THEME_ORDER, THEMES
+from .widgets import db_to_lin, lin_to_db, pos_to_db
 
-PAD_KEYS = "1234qwerasdfzxcv"
+PAD_KEYS = "123456qwertyasdfghzxcvbn"
 CTRL = lambda c: ord(c) - 96
 VIEWS = ["perf", "edit", "seq", "mix", "create", "browse", "diag"]
 VIEW_TITLES = {"perf": "Perform", "edit": "Edit", "seq": "Sequence", "mix": "Mixer", "create": "Create", "browse": "Library", "diag": "Diagnostics"}
@@ -34,22 +36,23 @@ MODES = ["hybrid", "transient", "grid", "equal", "silence"]
 PREFERS = ["any", "percussive", "melodic"]
 LENGTHS = ["any", "short", "long"]
 STYLES = ["auto", "break", "four_floor", "sparse", "euclid", "chops"]
-MIX_ROWS = ["bus1", "bus2", "bus3", "bus4", "send_a", "send_b", "master"]
 
 HELP = [
-    "VIEWS     F1-F7 or ^N or :view NAME   perform / edit / sequence / mixer / create / library / diagnostics",
-    "PADS      1234 qwer asdf zxcv  play (shift = softer)    arrows move    Tab pads <-> step grid",
-    "TRANSPORT Space play/stop   + -  bpm   [ ]  swing   < >  bank   , .  pattern   ^U/^R undo/redo",
-    "CREATE    ^G kit   ^P pattern   ^V vary   ^F chop-flip   y keep / n reject (teaches your taste, in Create view)",
-    "CAPTURE   ^T record output   ^B skip-back   ^Y resample   ^W save   ^O open   drag a file onto the terminal to load it",
-    "EDIT VIEW m add marker  k delete  h/l prev/next marker  i/u zoom  p audition  o put chops on pads  g auto markers",
-    "SEQ VIEW  Enter toggle step  u/i velocity  p probability  k ratchet  l length  t grid/roll  Backspace delete",
-    "MIXER     up/down select  left/right adjust  m mute  :fx busN add compressor  :fx busN sidechain 1",
-    "LIBRARY   / search  Enter preview  o open as source  a assign to pad   :tag :rate :fav :similar :pack :lib scan DIR",
-    "COMMANDS  :help lists them all.  :prompt chop into 12 pieces, reverse a few, two 4-bar patterns at 95 bpm with swing",
+    "MENU      Esc opens the menu (themes, samples, layout, export...). Esc again goes back.",
+    "VIEWS     F1-F7 or ^N or :view NAME      Perform / Edit / Sequence / Mixer / Create / Library / Diagnostics",
+    "PADS      123456 qwerty asdfgh zxcvbn play 24 pads (Perform and Sequence views; Shift = softer)   arrows move   Tab pads <-> steps",
+    "TRANSPORT Space play/stop    + -  tempo    [ ]  swing    < >  bank    , .  pattern    ^U / ^R  undo / redo",
+    "PANELS    drag any border with the mouse,  or  ( )  and  { }  resize the main splits.  Esc > Layout resets them",
+    "CREATE    ^G kit   ^P pattern   ^V vary   ^F chop-flip   y keep / n reject in the Create view (teaches your taste)",
+    "CAPTURE   ^T record the output   ^B skip-back to a pad   ^Y resample   ^W save   ^O open   drop a file on the terminal to load it",
+    "EDIT      m add marker  k delete  h/l jump  i/u zoom  p audition  o chops to pads  g auto markers",
+    "SEQUENCE  Enter toggle  u/i velocity  p probability  k ratchet  l length  \\ roll view     click a cell to toggle it",
+    "MIXER     left/right strip  up/down fader  PgUp/PgDn 6 dB  0 unity  m mute  s solo  a/d pan   wheel, click and drag faders",
+    "LIBRARY   / search   Enter preview   o open as source   a assign to the selected pad   :tag :rate :fav :similar :pack",
+    "COMMANDS  :  opens the command line (:help).  :demo lofi-keys-78   :prompt chop into 12 pieces, reverse a few, two patterns at 95 bpm",
 ]
 COMMAND_HELP = (
-    "open demo chop kit pattern vary flip prompt provider keep reject taste | bpm swing seed | rev pitch stretch rate crush drive lp hp trunc "
+    "open demo samples clip layout theme chop kit pattern vary flip prompt provider keep reject taste | bpm swing seed | rev pitch stretch rate crush drive lp hp trunc "
     "gain norm stutter mode choke send pan att rel name clear pfilter lfo padbus protect chromatic roll variant variation | "
     "mk (add|del|clear|auto|snap|apply) loop (find|use) stems like | song (add|del|move|clear|on|off|list) | fx (list|master|busN|send_a|send_b|return) | "
     "lib find tag rate fav similar dups pack | midi (ports|learn|follow|out|map) | save load recover wav lufs stems pads busstems midi-file | "
@@ -88,7 +91,7 @@ class App:
         self.hist_i = 0
         self.show_help = False
         self.quit = False
-        self.theme = self.cfg.get("theme", "default") if self.cfg.get("theme") in THEMES else "default"
+        self.theme = self.cfg.get("theme") if self.cfg.get("theme") in THEMES else "sampire"
         self.source_id: Optional[str] = next(iter(project.assets), None)
         self.master_recording = False
         self.resampling = False
@@ -117,6 +120,21 @@ class App:
         self.results: list = []
         self.br_sel = 0
         self.br_query = ""
+        # interface state (v0.3)
+        self.lay: dict = dict(self.cfg.get("layout", {}))
+        self.use_bg: bool = bool(self.cfg.get("bg", True))
+        self.colors_dirty = False
+        self.menu = Menu(self)
+        self.flash_msg, self.flash_until = "", 0.0
+        self.primary = ("perf_h", "perf_v")
+        self.ctx = None
+        self.drag = None
+        self.pad_geom = None
+        self.grid_geom = None
+        self.mix_scroll = 0
+        self._chop_cache: tuple = (None, [])
+        self._saved_levels: dict = {}
+        self.pending_source: Optional[str] = None
         self.engine_sel_sync()
 
     # ------------------------------------------------------------------ helpers
@@ -129,6 +147,7 @@ class App:
     def say(self, msg: str) -> None:
         self.log.append(msg)
         self.log = self.log[-80:]
+        self.flash_msg, self.flash_until = msg, time.time() + 6.0
 
     @property
     def pad(self):
@@ -161,10 +180,20 @@ class App:
         name = VIEW_ALIASES.get(name, name)
         if name in VIEWS:
             self.view = name
+            self.drag = None
             if name == "edit" and not self.markers:
                 self.ed_reset()
             if name == "browse" and not self.results:
-                self.results = self.lib.search(limit=300)
+                self._onboard_into_library()
+                self.results = self.lib.search(limit=400)
+
+    def _onboard_into_library(self) -> None:
+        if not getattr(self, "_onboard_done", False):
+            self._onboard_done = True
+            try:
+                samples.register_in_library(self.lib)
+            except Exception as exc:  # noqa: BLE001
+                self.say("could not index the onboard samples: %s" % exc)
 
     def assign_audio(self, data: np.ndarray, name: str, origin: str, pad_index: Optional[int] = None) -> None:
         if len(data) < 64:
@@ -187,11 +216,15 @@ class App:
     def load_source(self, path: str) -> None:
         self.use_source(assetmod.load_audio(path))
 
-    def use_source(self, a, make_kit: bool = True) -> None:
+    def use_source(self, a, make_kit: bool = True, hint: Optional[dict] = None) -> None:
         self.pr.checkpoint()
         self.pr.add_asset(a)
         self.source_id = a.id
         a.analysis = analysis.analyze(a.data, a.sr)
+        if hint and hint.get("bpm"):                       # onboard samples carry exact tempo and key
+            a.analysis["bpm"], a.analysis["bpm_confidence"] = float(hint["bpm"]), 1.0
+            if hint.get("key"):
+                a.analysis["key"], a.analysis["key_confidence"] = hint["key"], 1.0
         if a.analysis["bpm_confidence"] > 0.2:
             self.pr.bpm = a.analysis["bpm"]
             self.eng.set_bpm(self.pr.bpm)
@@ -252,7 +285,7 @@ class App:
             return
         bpm = a.analysis.get("bpm") if a.analysis.get("bpm_confidence", 0) > 0.25 else None
         sl = slicer.make_slices("hybrid", a.data, a.sr, bpm=bpm)
-        self.markers = sorted(int(s.start) for s in sl)
+        self.markers = sorted(int(s.start) for s in sl if s.start > 256)     # sample 0 is always a region start
         self.ed_cursor, self.ed_zoom, self.ed_start = 0, 1, 0
 
     def ed_span(self) -> int:
@@ -989,7 +1022,16 @@ class App:
             self.say("loaded %d file(s)" % loaded)
 
     # ------------------------------------------------------------------ keys
+    def begin_command(self, prefill: str = "") -> None:
+        self.cmd_mode, self.cmd = True, prefill
+
     def handle_key(self, ch: int) -> None:
+        if ch == 3:                                          # Ctrl-C always quits, even inside the menu or command line
+            self.quit = True
+            return
+        if self.menu.open:
+            self.menu.key(ch)
+            return
         if self.cmd_mode:
             return self._cmd_key(ch)
         if ch == -1:
@@ -1000,13 +1042,16 @@ class App:
             self.quit = True
             return
         if ch == ord(":") or ch == CTRL("e"):
-            self.cmd_mode, self.cmd = True, ""
+            self.begin_command("")
             return
-        if ch in (ord("/"), ord("?")) and self.view != "browse":
+        if ch == ord("?") or (ch == ord("/") and self.view != "browse"):
             self.show_help = not self.show_help
             return
         if ch == 27:
-            self.show_help = False
+            if self.show_help:
+                self.show_help = False
+            else:
+                self.menu.show()
             return
         for i in range(7):                                   # F1..F7 switch workspace
             if ch == curses.KEY_F0 + 1 + i:
@@ -1015,11 +1060,48 @@ class App:
         if ch == CTRL("n"):
             self.set_view(VIEWS[(VIEWS.index(self.view) + 1) % len(VIEWS)])
             return
+        if ch in (ord("("), ord(")")):
+            self.nudge_layout(self.primary[0], 0.04 if ch == ord(")") else -0.04)
+            return
+        if ch in (ord("{"), ord("}")):
+            self.nudge_layout(self.primary[1], 0.04 if ch == ord("}") else -0.04)
+            return
         if self._global_key(ch):
             return
         if self._view_key(ch):
             return
-        self._pad_key(ch)
+        if self.view in ("perf", "seq"):
+            self._pad_key(ch)
+
+    def set_bank(self, i: int) -> None:
+        self.bank = i % len(self.pr.banks)
+        self.sel = self.bank * PADS_PER_BANK + (self.sel % PADS_PER_BANK)
+        self.engine_sel_sync()
+
+    def toggle_master_rec(self) -> None:
+        if self.master_recording:
+            y = self.eng.stop_master_recording()
+            self.master_recording = False
+            os.makedirs("recordings", exist_ok=True)
+            path = os.path.join("recordings", time.strftime("take-%Y%m%d-%H%M%S.wav"))
+            export.export_audio(path, y, self.pr.sr)
+            self.say("saved %s (%.1fs)" % (path, len(y) / self.pr.sr))
+        else:
+            self.eng.start_master_recording()
+            self.master_recording = True
+            self.say("recording the output...")
+
+    def skipback(self) -> None:
+        self.assign_audio(self.eng.skipback(30.0), "skipbk", "skipback", self.free_pad())
+
+    def toggle_resample(self) -> None:
+        if self.resampling:
+            self.resampling = False
+            self.assign_audio(self.eng.stop_resample(), "resamp", "resample", self.free_pad())
+        else:
+            self.eng.start_resample()
+            self.resampling = True
+            self.say("resampling the master bus; do it again to stop")
 
     def _global_key(self, ch: int) -> bool:
         if ch == ord(" "):
@@ -1033,9 +1115,7 @@ class App:
         elif ch == ord("]"):
             self.command("swing %d" % min(self.pr.swing * 100 + 2, 50))
         elif ch in (ord("<"), ord(">")):
-            self.bank = (self.bank + (1 if ch == ord(">") else -1)) % len(self.pr.banks)
-            self.sel = self.bank * PADS_PER_BANK + (self.sel % PADS_PER_BANK)
-            self.engine_sel_sync()
+            self.set_bank(self.bank + (1 if ch == ord(">") else -1))
         elif ch in (ord(","), ord(".")):
             names = list(self.pr.patterns)
             i = (names.index(self.pr.current_pattern) + (1 if ch == ord(".") else -1)) % len(names)
@@ -1059,31 +1139,15 @@ class App:
         elif ch == CTRL("w"):
             self.command("save")
         elif ch == CTRL("o"):
-            self.cmd_mode, self.cmd = True, "open "
+            self.begin_command("open ")
         elif ch == CTRL("l"):
-            self.theme = NAMES[(NAMES.index(self.theme) + 1) % len(NAMES)]
+            self.set_theme(THEME_ORDER[(THEME_ORDER.index(self.theme) + 1) % len(THEME_ORDER)])
         elif ch == CTRL("t"):
-            if self.master_recording:
-                y = self.eng.stop_master_recording()
-                self.master_recording = False
-                os.makedirs("recordings", exist_ok=True)
-                path = os.path.join("recordings", time.strftime("take-%Y%m%d-%H%M%S.wav"))
-                export.export_audio(path, y, self.pr.sr)
-                self.say("saved %s (%.1fs)" % (path, len(y) / self.pr.sr))
-            else:
-                self.eng.start_master_recording()
-                self.master_recording = True
-                self.say("recording output...")
+            self.toggle_master_rec()
         elif ch == CTRL("b"):
-            self.assign_audio(self.eng.skipback(30.0), "skipbk", "skipback", self.free_pad())
+            self.skipback()
         elif ch == CTRL("y"):
-            if self.resampling:
-                self.resampling = False
-                self.assign_audio(self.eng.stop_resample(), "resamp", "resample", self.free_pad())
-            else:
-                self.eng.start_resample()
-                self.resampling = True
-                self.say("resampling the master bus; press ^Y again to stop")
+            self.toggle_resample()
         else:
             return False
         return True
@@ -1091,9 +1155,8 @@ class App:
     def _view_key(self, ch: int) -> bool:
         v = self.view
         c = chr(ch) if 0 < ch < 256 else ""
-        arrows = (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT)
         if v == "perf":
-            if ch in arrows:
+            if ch in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
                 self._arrow_perf(ch)
                 return True
             if ch == 9:
@@ -1173,40 +1236,13 @@ class App:
                 self.seq_edit("ratchet")
             elif c == "l":
                 self.seq_edit("length")
-            elif c == "t":
+            elif c == "\\":
                 self.seq_roll = not self.seq_roll
             else:
                 return False
             return True
         elif v == "mix":
-            e = self.eng
-            if ch == curses.KEY_UP:
-                self.mix_sel = (self.mix_sel - 1) % len(MIX_ROWS)
-            elif ch == curses.KEY_DOWN:
-                self.mix_sel = (self.mix_sel + 1) % len(MIX_ROWS)
-            elif ch in (curses.KEY_LEFT, curses.KEY_RIGHT):
-                d = 0.05 if ch == curses.KEY_RIGHT else -0.05
-                row = MIX_ROWS[self.mix_sel]
-                if row.startswith("bus"):
-                    b = e.buses[int(row[3]) - 1]
-                    b.gain = float(np.clip(b.gain + d, 0.0, 1.5))
-                elif row == "send_a":
-                    e.return_a = float(np.clip(e.return_a + d, 0.0, 1.0))
-                elif row == "send_b":
-                    e.return_b = float(np.clip(e.return_b + d, 0.0, 1.0))
-                else:
-                    e.master_gain = float(np.clip(e.master_gain + d, 0.0, 1.2))
-                e.commit_settings()
-            elif c == "m" and MIX_ROWS[self.mix_sel].startswith("bus"):
-                b = e.buses[int(MIX_ROWS[self.mix_sel][3]) - 1]
-                b.mute = not b.mute
-                e.commit_settings()
-            elif c == "c" and MIX_ROWS[self.mix_sel].startswith("bus"):
-                e.buses[int(MIX_ROWS[self.mix_sel][3]) - 1].fx.clear()
-                e.commit_settings()
-            else:
-                return False
-            return True
+            return self._mix_key(ch, c)
         elif v == "create":
             if ch == curses.KEY_UP:
                 self.cp_sel = (self.cp_sel - 1) % len(KIT_FIELDS)
@@ -1232,6 +1268,10 @@ class App:
                 self.br_sel = max(self.br_sel - 1, 0)
             elif ch == curses.KEY_DOWN:
                 self.br_sel = min(self.br_sel + 1, max(len(self.results) - 1, 0))
+            elif ch == curses.KEY_PPAGE:
+                self.br_sel = max(self.br_sel - 10, 0)
+            elif ch == curses.KEY_NPAGE:
+                self.br_sel = min(self.br_sel + 10, max(len(self.results) - 1, 0))
             elif ch in (10, 13, curses.KEY_ENTER):
                 self.browse_audition()
             elif c == "o":
@@ -1239,16 +1279,159 @@ class App:
             elif c == "a":
                 self.browse_assign()
             elif c == "/":
-                self.cmd_mode, self.cmd = True, "find "
+                self.begin_command("find ")
             else:
                 return False
             return True
         return False
 
+    # ------------------------------------------------------------------ mixer model (a console of strips)
+    def mix_strips(self) -> List[dict]:
+        base = self.bank * PADS_PER_BANK
+        out = []
+        for slot in range(PADS_PER_BANK):
+            p = self.pr.pad(base + slot)
+            out.append(dict(kind="pad", id=base + slot, group="pads", name=p.name or "%02d" % (slot + 1), sub=p.label or ("" if not p.empty else "·")))
+        for b in self.eng.buses:
+            out.append(dict(kind="bus", id=b.index, group="bus", name=b.name, sub=("%d fx" % len(b.fx)) if b.fx else ""))
+        out.append(dict(kind="send", id="a", group="send", name="Delay", sub=self.eng.fx_a.name))
+        out.append(dict(kind="send", id="b", group="send", name="Reverb", sub=self.eng.fx_b.name))
+        out.append(dict(kind="master", id=0, group="master", name="MASTER", sub=("%d fx" % len(self.eng.master_fx)) if self.eng.master_fx else ""))
+        return out
+
+    def strip_db(self, s: dict) -> float:
+        e = self.eng
+        if s["kind"] == "pad":
+            return float(self.pr.pad(s["id"]).gain_db)
+        if s["kind"] == "bus":
+            return lin_to_db(e.buses[s["id"]].gain)
+        if s["kind"] == "send":
+            return lin_to_db(e.return_a if s["id"] == "a" else e.return_b)
+        return lin_to_db(e.master_gain)
+
+    def set_strip_db(self, s: dict, db: float) -> None:
+        db = float(np.clip(db, -60.0, 6.0))
+        e = self.eng
+        if s["kind"] == "pad":
+            self.pr.pad(s["id"]).gain_db = db
+        elif s["kind"] == "bus":
+            e.buses[s["id"]].gain = db_to_lin(db)
+        elif s["kind"] == "send":
+            if s["id"] == "a":
+                e.return_a = db_to_lin(db)
+            else:
+                e.return_b = db_to_lin(db)
+        else:
+            e.master_gain = db_to_lin(db)
+        if s["kind"] != "pad":
+            e.commit_settings()
+
+    def strip_pan(self, s: dict) -> float:
+        return float(self.pr.pad(s["id"]).pan) if s["kind"] == "pad" else 0.0
+
+    def strip_mute(self, s: dict) -> bool:
+        if s["kind"] == "pad":
+            return bool(self.pr.pad(s["id"]).mute)
+        if s["kind"] == "bus":
+            return bool(self.eng.buses[s["id"]].mute)
+        return ("%s%s" % (s["kind"], s["id"])) in self._saved_levels
+
+    def toggle_mute(self, s: dict) -> None:
+        e = self.eng
+        if s["kind"] == "pad":
+            p = self.pr.pad(s["id"])
+            p.mute = not p.mute
+        elif s["kind"] == "bus":
+            e.buses[s["id"]].mute = not e.buses[s["id"]].mute
+            e.commit_settings()
+        else:
+            key = "%s%s" % (s["kind"], s["id"])
+            if key in self._saved_levels:
+                self.set_strip_db(s, self._saved_levels.pop(key))
+            else:
+                self._saved_levels[key] = self.strip_db(s)
+                self.set_strip_db(s, -60.0)
+
+    def strip_solo(self, s: dict) -> bool:
+        return s["kind"] == "pad" and s["id"] in self.eng.solo_pads
+
+    def toggle_solo(self, s: dict) -> None:
+        if s["kind"] != "pad":
+            return
+        if s["id"] in self.eng.solo_pads:
+            self.eng.solo_pads.discard(s["id"])
+        else:
+            self.eng.solo_pads.add(s["id"])
+
+    def strip_level(self, s: dict):
+        e = self.eng
+        if s["kind"] == "pad":
+            return float(e.pad_level[s["id"]]) if s["id"] < len(e.pad_level) else 0.0
+        if s["kind"] == "bus":
+            return float(e.bus_peak[s["id"]])
+        if s["kind"] == "master":
+            return (float(e.peak[0]), float(e.peak[1]))
+        return 0.0
+
+    def strip_detail(self, s: dict) -> List[str]:
+        e = self.eng
+        if s["kind"] == "pad":
+            p = self.pr.pad(s["id"])
+            return ["pad %d  %s  (%s)" % (s["id"] % PADS_PER_BANK + 1, p.name or "-", p.label or "empty"), "bus %d   gain %+.1f dB   pan %+.2f   mode %s%s" % (p.bus + 1, p.gain_db, p.pan, p.mode, "   MUTED" if p.mute else ""),
+                    "sends  A %.2f   B %.2f      filter %s      lfo %s" % (p.send_a, p.send_b, p.filter_kind or "off", p.lfo_target or "off"),
+                    "edits  %s" % (p.recipe.describe() if not p.empty else "-"), ":padbus N  :send a|b V  :pan V  :pfilter  :lfo"]
+        if s["kind"] == "bus":
+            b = e.buses[s["id"]]
+            return ["bus %d  %s" % (b.index + 1, b.name), "gain %+.1f dB%s   sidechain from %s" % (lin_to_db(b.gain), "   MUTED" if b.mute else "", "-" if b.sidechain is None else "bus %d" % (b.sidechain + 1)),
+                    "effects  %s" % (" > ".join(f.name for f in b.fx) or "none"), ":fx bus%d add compressor threshold_db=-20      :fx bus%d sidechain 1" % (b.index + 1, b.index + 1)]
+        if s["kind"] == "send":
+            f = e.fx_a if s["id"] == "a" else e.fx_b
+            return ["send %s: %s" % (s["id"].upper(), f.name), "  ".join("%s=%s" % (k, ("%.2f" % v) if isinstance(v, float) else v) for k, v in f.params().items()), ":fx send_%s delay time_s=0.25" % s["id"]]
+        return ["master", "effects  %s" % (" > ".join(f.name for f in e.master_fx) or "none"), "gain %+.1f dB   soft limiter always on" % lin_to_db(e.master_gain), ":fx master add eq low_db=2"]
+
+    def _mix_key(self, ch: int, c: str) -> bool:
+        strips = self.mix_strips()
+        s = strips[self.mix_sel]
+        if ch == curses.KEY_LEFT:
+            self.mix_sel = max(self.mix_sel - 1, 0)
+        elif ch == curses.KEY_RIGHT:
+            self.mix_sel = min(self.mix_sel + 1, len(strips) - 1)
+        elif ch == curses.KEY_HOME:
+            self.mix_sel = 0
+        elif ch == curses.KEY_END:
+            self.mix_sel = len(strips) - 1
+        elif ch == 9:
+            groups = [i for i, x in enumerate(strips) if i == 0 or x["group"] != strips[i - 1]["group"]]
+            nxt = [g for g in groups if g > self.mix_sel]
+            self.mix_sel = nxt[0] if nxt else 0
+        elif ch in (curses.KEY_UP, curses.KEY_DOWN):
+            self.set_strip_db(s, self.strip_db(s) + (1.0 if ch == curses.KEY_UP else -1.0))
+        elif ch in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+            self.set_strip_db(s, self.strip_db(s) + (6.0 if ch == curses.KEY_PPAGE else -6.0))
+        elif c == "0":
+            self.set_strip_db(s, 0.0)
+        elif c == "m":
+            self.toggle_mute(s)
+        elif c == "s":
+            self.toggle_solo(s)
+        elif c in ("a", "d") and s["kind"] == "pad":
+            p = self.pr.pad(s["id"])
+            p.pan = float(np.clip(p.pan + (-0.1 if c == "a" else 0.1), -1, 1))
+        elif c == "c" and s["kind"] == "bus":
+            self.eng.buses[s["id"]].fx.clear()
+            self.eng.commit_settings()
+        else:
+            return False
+        s = strips[self.mix_sel]
+        if s["kind"] == "pad":
+            self.sel = s["id"]
+            self.engine_sel_sync()
+        return True
+
     def _cp_adjust(self, d: int) -> None:
         f, cp = KIT_FIELDS[self.cp_sel], self.cp
         if f == "pads":
-            cp.pads = int(np.clip(cp.pads + d, 2, 16))
+            cp.pads = int(np.clip(cp.pads + d, 2, 24))
         elif f == "mode":
             cp.mode = MODES[(MODES.index(cp.mode) + d) % len(MODES)]
         elif f == "prefer":
@@ -1265,16 +1448,16 @@ class App:
     def _arrow_perf(self, ch: int) -> None:
         if self.focus == "pads":
             slot = self.sel % PADS_PER_BANK
-            r, c = divmod(slot, 4)
+            r, c = divmod(slot, PAD_COLS)
             if ch == curses.KEY_UP:
-                r = (r - 1) % 4
+                r = (r - 1) % PAD_ROWS
             elif ch == curses.KEY_DOWN:
-                r = (r + 1) % 4
+                r = (r + 1) % PAD_ROWS
             elif ch == curses.KEY_LEFT:
-                c = (c - 1) % 4
+                c = (c - 1) % PAD_COLS
             else:
-                c = (c + 1) % 4
-            self.sel = self.bank * PADS_PER_BANK + r * 4 + c
+                c = (c + 1) % PAD_COLS
+            self.sel = self.bank * PADS_PER_BANK + r * PAD_COLS + c
             self.engine_sel_sync()
         else:
             steps = self.pr.pattern.steps
@@ -1318,17 +1501,228 @@ class App:
             except ValueError:
                 pass
 
+    # ------------------------------------------------------------------ layout, theme, samples
+    def nudge_layout(self, key: str, delta: float) -> None:
+        from .views import DEFAULT_LAYOUT
+
+        cur = self.lay.get(key, DEFAULT_LAYOUT.get(key, 0.5))
+        self.lay[key] = float(np.clip(cur + delta, 0.15, 0.88))
+        self.cfg["layout"] = dict(self.lay)
+
+    def reset_layout(self) -> None:
+        self.lay = {}
+        self.cfg["layout"] = {}
+        self.say("panels reset")
+
+    def set_theme(self, name: str) -> None:
+        if name in THEMES:
+            self.theme = name
+            self.cfg["theme"] = name
+            self.colors_dirty = True
+
+    def set_bg(self, flag: bool) -> None:
+        self.use_bg = bool(flag)
+        self.cfg["bg"] = self.use_bg
+        self.colors_dirty = True
+
+    def load_onboard(self, name: str) -> None:
+        e = samples.find(name)
+        if e is None:
+            raise ValueError("no onboard sample named %r (:samples lists them)" % name)
+        a = assetmod.load_audio(str(samples.samples_dir() / e["file"]))
+        a.name = e["name"]
+        a.meta["onboard"] = True
+        self.use_source(a, hint=e)
+        if not self.pr.pattern.events and e.get("kind") != "oneshot":
+            self.make_pattern("break" if {"kick", "snare"} <= {p.label for p in self.pr.banks[self.bank].pads} else "chops")
+        self.say("%s: %s" % (e["name"], e.get("about", "")))
+
+    def onboard_info(self, path: str) -> Optional[dict]:
+        try:
+            rel = os.path.relpath(path, str(samples.samples_dir()))
+        except ValueError:
+            return None
+        return next((e for e in samples.manifest() if e["file"] == rel), None)
+
+    def load_clip(self, name: str) -> None:
+        self.say("fetching clip %r (first use downloads it)..." % name)
+
+        def work():
+            try:
+                self.pending_source = clips.resolve(name)
+            except Exception as exc:  # noqa: BLE001
+                self.say("clip failed: %s" % exc)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def chop_labels(self, regs) -> List[str]:
+        a = self.source
+        key = (self.source_id, tuple(regs))
+        if self._chop_cache[0] != key:
+            labs = [analysis.classify_sample(a.data[s:e][: a.sr // 2], a.sr) for s, e in regs] if a is not None else []
+            self._chop_cache = (key, labs)
+        return self._chop_cache[1]
+
+    def do_demo(self, rest, a):
+        name = a[0] if a else samples.DEFAULT
+        try:
+            self.load_onboard(name)
+        except Exception as exc:  # noqa: BLE001
+            self.say("onboard sample unavailable (%s): using the built-in synthetic break" % exc)
+            self.use_source(assetmod.asset_from_array(demo.drum_break(92.0, 2, with_melody=True), "demo-break", origin="demo"))
+
+    def do_samples(self, rest, a):
+        if a:
+            return self.load_onboard(a[0])
+        self.menu.show()
+        self.menu.push("Samples", self.menu.samples_menu)
+
+    def do_clip(self, rest, a):
+        if not a:
+            self.say("clips: " + ", ".join(sorted(clips.library())))
+            return
+        self.load_clip(a[0])
+
+    def do_layout(self, rest, a):
+        if a and a[0] == "reset":
+            self.reset_layout()
+        else:
+            self.say("layout: %s   (drag borders, ( ) { }, or :layout reset)" % ", ".join("%s=%.2f" % kv for kv in self.lay.items()) if self.lay else "layout is at its defaults (drag borders, ( ) { })")
+
+    def do_theme(self, rest, a):
+        if a and a[0] in THEMES:
+            self.set_theme(a[0])
+        elif a and a[0] in ("bg", "background"):
+            self.set_bg((a[1] != "false") if len(a) > 1 else not self.use_bg)
+        else:
+            self.say("themes: " + ", ".join(THEME_ORDER))
+
+    def do_menu(self, rest, a):
+        self.menu.show()
+
+    # ------------------------------------------------------------------ mouse
     def _mouse(self) -> None:
         try:
-            _, mx, my, _, bstate = curses.getmouse()
+            _, mx, my, _, b = curses.getmouse()
         except curses.error:
             return
-        if self.view == "perf" and bstate & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
-            for gi, (y, x, h, w) in self.pad_rect.items():
+        self.on_mouse(mx, my, b)
+
+    def _frac(self, kind: str, mx: int, my: int, key: str, origin: int, extent: int) -> None:
+        pos = (my if kind == "h" else mx) - origin
+        self.lay[key] = float(np.clip(pos / float(max(extent, 1)), 0.15, 0.88))
+        self.cfg["layout"] = dict(self.lay)
+
+    def on_mouse(self, mx: int, my: int, b: int) -> None:
+        if self.menu.open:
+            self.menu.mouse(mx, my, b)
+            return
+        ctx = self.ctx
+        if ctx is None:
+            return
+        P = getattr(curses, "BUTTON1_PRESSED", 0)
+        R = getattr(curses, "BUTTON1_RELEASED", 0)
+        C = getattr(curses, "BUTTON1_CLICKED", 0)
+        D = getattr(curses, "BUTTON1_DOUBLE_CLICKED", 0)
+        UP, DOWN = getattr(curses, "BUTTON4_PRESSED", 0), getattr(curses, "BUTTON5_PRESSED", 0)
+        moving = b & getattr(curses, "REPORT_MOUSE_POSITION", 0)
+        # drags in progress
+        if self.drag is not None:
+            kind = self.drag[0]
+            if kind in ("h", "v"):
+                _, key, origin, extent = self.drag
+                self._frac(kind, mx, my, key, origin, extent)
+            elif kind == "fader":
+                _, idx, y0, h = self.drag
+                strips = self.mix_strips()
+                self.set_strip_db(strips[idx], pos_to_db((y0 + h - 1 - my) / float(max(h - 1, 1))))
+            if (b & R) and not moving:
+                self.drag = None
+            return
+        if b & (UP | DOWN):
+            step = 1.0 if (b & UP) else -1.0
+            for kind, y, x, h, w, data in reversed(ctx.hits):
                 if y <= my < y + h and x <= mx < x + w:
-                    self.sel = gi
+                    if kind == "fader":
+                        s = self.mix_strips()[data]
+                        self.set_strip_db(s, self.strip_db(s) + step)
+                        return
+                    if kind == "brow":
+                        self.br_sel = int(np.clip(self.br_sel - step, 0, max(len(self.results) - 1, 0)))
+                        return
+            if self.view == "browse":
+                self.br_sel = int(np.clip(self.br_sel - step, 0, max(len(self.results) - 1, 0)))
+            return
+        if not (b & (P | C | D)):
+            return
+        for orient, pos, a0, a1, key, origin, extent in ctx.borders:
+            if orient == "h" and my in (pos - 1, pos) and a0 <= mx < a1:
+                self.drag = ("h", key, origin, extent)
+                return
+            if orient == "v" and mx in (pos - 1, pos) and a0 <= my < a1:
+                self.drag = ("v", key, origin, extent)
+                return
+        for kind, y, x, h, w, data in reversed(ctx.hits):
+            if not (y <= my < y + h and x <= mx < x + w):
+                continue
+            if kind == "tab":
+                self.set_view(data)
+            elif kind == "pad":
+                self.sel = data
+                self.engine_sel_sync()
+                if self.view == "perf":
+                    self.eng.trigger(data, 1.0)
+            elif kind == "steprow":
+                self.sel = data
+                self.engine_sel_sync()
+            elif kind == "grid" and self.grid_geom:
+                gy, gx, rh, cw, start, vis, r0, nrows = self.grid_geom
+                col, row = (mx - gx) // max(cw, 1), (my - gy) // max(rh, 1)
+                step = start + col
+                if 0 <= col < vis and step < self.pr.pattern.steps and 0 <= row < nrows:
+                    self.sel = self.bank * PADS_PER_BANK + r0 + row
+                    self.cur_step = step
+                    self.focus = "seq"
                     self.engine_sel_sync()
-                    self.eng.trigger(gi, 1.0)
+                    self.pr.checkpoint()
+                    if self.pr.pattern.toggle_step(self.sel, step):
+                        self.eng.trigger(self.sel, 0.9)
+            elif kind == "fader":
+                strips = self.mix_strips()
+                self.mix_sel = data
+                if strips[data]["kind"] == "pad":
+                    self.sel = strips[data]["id"]
+                    self.engine_sel_sync()
+                if b & D:
+                    self.set_strip_db(strips[data], 0.0)
+                else:
+                    self.set_strip_db(strips[data], pos_to_db((y + h - 1 - my) / float(max(h - 1, 1))))
+                    self.drag = ("fader", data, y, h)
+            elif kind in ("mute", "solo", "strip", "pan"):
+                strips = self.mix_strips()
+                s = strips[data]
+                self.mix_sel = data
+                if s["kind"] == "pad":
+                    self.sel = s["id"]
+                    self.engine_sel_sync()
+                if kind == "mute":
+                    self.toggle_mute(s)
+                elif kind == "solo":
+                    self.toggle_solo(s)
+                elif kind == "pan" and s["kind"] == "pad":
+                    self.pr.pad(s["id"]).pan = float(np.clip((mx - x) / max(w - 1, 1) * 2 - 1, -1, 1))
+            elif kind == "param":
+                self.cp_sel = data
+                self._cp_adjust(1 if mx > x + w // 2 else -1)
+            elif kind == "brow":
+                self.br_sel = data
+                if b & D:
+                    self.browse_audition()
+            elif kind == "wave" and self.source is not None:
+                s0, span = data
+                self.ed_cursor = int(s0 + (mx - x) / max(w - 1, 1) * span)
+                self.ed_clamp()
+            return
 
     # ------------------------------------------------------------------ periodic
     def tick(self) -> None:
@@ -1336,7 +1730,11 @@ class App:
         if t is not None and t.state == "done":
             self.eng.thresh = None
             self.assign_audio(t.result(), "sample", "record", self.thresh_target)
+        if self.pending_source:
+            path, self.pending_source = self.pending_source, None
+            try:
+                self.load_source(path)
+            except Exception as exc:  # noqa: BLE001
+                self.say("could not load the clip: %s" % exc)
         if self.eng.active_bank != self.bank and self.eng.active_bank < len(self.pr.banks):
-            self.bank = self.eng.active_bank
-            self.sel = self.bank * PADS_PER_BANK + (self.sel % PADS_PER_BANK)
-            self.engine_sel_sync()
+            self.set_bank(self.eng.active_bank)

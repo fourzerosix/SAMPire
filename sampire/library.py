@@ -43,7 +43,7 @@ def parse_filename_meta(path: str) -> Dict[str, object]:
     parts = re.split(r"[\\/]", os.path.splitext(path)[0].lower())[-4:]
     tags, bpm, key = set(), None, None
     for part in parts:
-        for tok in re.split(r"[^a-z0-9#+-]+", part):
+        for tok in re.split(r"[^a-z0-9#+]+", part):
             if tok in TAG_WORDS:
                 tags.add(TAG_WORDS[tok])
             elif tok.endswith("s") and tok[:-1] in TAG_WORDS:
@@ -160,6 +160,17 @@ class Library:
             (full, os.path.splitext(os.path.basename(full))[0], dur, fsr, d.shape[1], bpm, conf, key, dsp.lin_to_db(dsp.peak(x)),
              analysis.loudness_lufs(head, sr), 0.0, label, fh, time.time(), full, full, full, ",".join(sorted(tags)), emb,
              st.st_size, st.st_mtime))
+
+    def add_known(self, full: str, name: str, dur: float, bpm: float, key: str, label: str, tags: Iterable[str], emb: np.ndarray, sr: int = SAMPLE_RATE) -> None:
+        """Insert a file whose metadata is already known (the onboard samples ship with theirs), with no analysis at all."""
+        st = os.stat(full)
+        self.db.execute(
+            "INSERT OR REPLACE INTO samples (path,name,dur,sr,channels,bpm,bpm_conf,key,peak_db,lufs,perc,label,filehash,added,last_used,rating,fav,tags,emb,size,mtime)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE((SELECT last_used FROM samples WHERE path=?),0),"
+            " COALESCE((SELECT rating FROM samples WHERE path=?),0), COALESCE((SELECT fav FROM samples WHERE path=?),0),?,?,?,?)",
+            (full, name, dur, sr, 2, bpm, 1.0 if bpm else 0.0, key, 0.0, 0.0, 0.0, label, "", time.time(), full, full, full,
+             ",".join(sorted(set(tags))), np.asarray(emb, dtype=np.float32).tobytes(), st.st_size, st.st_mtime))
+        self.db.commit()
 
     # ------------------------------------------------------------------ queries
     def _rows(self, cur) -> List[Row]:

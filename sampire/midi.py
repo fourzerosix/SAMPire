@@ -19,7 +19,10 @@ from typing import Callable, Deque, Dict, List, Optional
 
 import numpy as np
 
+import sys
+
 from . import params
+from ._quiet import quiet_stderr
 from .config import PPQ, config_dir
 
 DEFAULT_CC: Dict[int, str] = {1: "pad.lfo_depth", 7: "master", 10: "pad.pan"}
@@ -30,11 +33,25 @@ AFTERTOUCH = 128
 
 def available() -> bool:
     try:
-        import mido  # noqa: F401
-        import rtmidi  # noqa: F401
+        with quiet_stderr():
+            import mido  # noqa: F401
+            import rtmidi  # noqa: F401
         return True
     except Exception:
         return False
+
+
+def explain_failure(exc: Exception) -> str:
+    """A plain-language reason and fix for a MIDI backend that will not open (ALSA permission problems on Linux are common)."""
+    base = str(exc).splitlines()[0][:80] if str(exc) else exc.__class__.__name__
+    if sys.platform.startswith("linux"):
+        seq = "/dev/snd/seq"
+        if not os.path.exists(seq):
+            return "no ALSA sequencer (%s missing): run 'sudo modprobe snd-seq' or start with --no-midi" % seq
+        if not os.access(seq, os.R_OK | os.W_OK):
+            return ("no permission for %s: add yourself to the audio group ('sudo usermod -aG audio $USER', then log out and in), "
+                    "or start with --no-midi" % seq)
+    return "MIDI backend unavailable (%s); start with --no-midi to hide this" % base
 
 
 def _mido():
@@ -45,8 +62,9 @@ def _mido():
 
 def list_ports() -> Dict[str, List[str]]:
     try:
-        m = _mido()
-        return {"inputs": list(m.get_input_names()), "outputs": list(m.get_output_names())}
+        with quiet_stderr():
+            m = _mido()
+            return {"inputs": list(m.get_input_names()), "outputs": list(m.get_output_names())}
     except Exception:
         return {"inputs": [], "outputs": []}
 
@@ -281,6 +299,8 @@ class MidiManager:
         self._th: Optional[threading.Thread] = None
         self._tc: Optional[threading.Thread] = None
         self.state = "idle"
+        self.reason = ""
+        self._fails = 0
 
     def _be(self):
         if self.backend is None:
@@ -296,9 +316,13 @@ class MidiManager:
         self._run = True
         try:
             self._be()
+            with quiet_stderr():
+                self.backend.get_input_names()               # probe once: a broken ALSA setup fails here, not every 2 seconds
         except Exception as exc:
+            self._run = False
             self.state = "unavailable"
-            return "MIDI unavailable: %s" % exc
+            self.reason = explain_failure(exc)
+            return "MIDI off: " + self.reason
         self.scan()
         self._th = threading.Thread(target=self._poll, name="sampire-midi", daemon=True)
         self._th.start()
@@ -319,9 +343,17 @@ class MidiManager:
     def scan(self) -> None:
         be = self._be()
         try:
-            names = list(be.get_input_names())
-        except Exception:
-            names = []
+            with quiet_stderr():
+                names = list(be.get_input_names())
+            self._fails = 0
+        except Exception as exc:
+            self._fails += 1
+            if self._fails >= 3:                           # stop polling a backend that keeps failing
+                self._run = False
+                self.state = "unavailable"
+                self.reason = explain_failure(exc)
+                self.on_event("MIDI off: " + self.reason)
+            return
         for name in list(self.inputs):
             if name not in names:                      # unplugged: close quietly and keep running
                 self._close(name)
@@ -329,7 +361,8 @@ class MidiManager:
         for name in names:
             if name not in self.inputs and (self.primary is None or self.primary in name or not any(self.primary in n for n in names)):
                 try:
-                    self.inputs[name] = be.open_input(name, callback=self.router.handle)
+                    with quiet_stderr():
+                        self.inputs[name] = be.open_input(name, callback=self.router.handle)
                     self.on_event("MIDI connected: %s" % name)
                 except Exception as exc:
                     self.on_event("MIDI open failed (%s): %s" % (name, exc))
@@ -353,11 +386,13 @@ class MidiManager:
 
     def open_output(self, name: Optional[str] = None) -> str:
         be = self._be()
-        names = list(be.get_output_names())
+        with quiet_stderr():
+            names = list(be.get_output_names())
         if not names:
             return "no MIDI outputs"
         pick = name if name in names else names[0]
-        self.out = be.open_output(pick)
+        with quiet_stderr():
+            self.out = be.open_output(pick)
         self.out_name = pick
         return "MIDI clock out: %s" % pick
 
@@ -382,4 +417,6 @@ class MidiManager:
 
     def status_text(self) -> str:
         s = self.status()
+        if self.state == "unavailable" and self.reason:
+            return "MIDI off: " + self.reason
         return "MIDI: %s" % (", ".join(s["inputs"]) if s["inputs"] else s["state"])

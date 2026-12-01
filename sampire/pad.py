@@ -51,6 +51,7 @@ class Pad:
     chromatic: bool = False                     # MIDI notes and chromatic keys play this pad at pitch
     bus: int = 0                                # mixer group bus 0..3
     protect: bool = False                       # never steal this pad's voices
+    mute: bool = False                          # silenced (mixer M button)
     variants: List[dict] = field(default_factory=list)   # extra {"start","end","recipe"} for round robin
     variation: str = "none"                     # none | round_robin | random
     # derived, not saved
@@ -61,7 +62,7 @@ class Pad:
 
     def __post_init__(self):
         if not self.midi_note:
-            self.midi_note = 36 + (self.index % 64)
+            self.midi_note = 36 + self.index if 36 + self.index <= 127 else -1      # -1: no default note (pads beyond 91)
 
     @property
     def empty(self) -> bool:
@@ -121,7 +122,7 @@ class Pad:
             "index", "name", "label", "asset_id", "start", "end", "mode", "reverse", "gain_db", "pan", "pitch", "fine",
             "attack", "decay", "sustain", "release", "choke_group", "vel_sens", "send_a", "send_b", "lp_cut", "hp_cut",
             "midi_note", "variation", "filter_kind", "filter_cut", "filter_q", "lfo_target", "lfo_rate", "lfo_depth", "lfo_shape",
-            "chromatic", "bus", "protect")}
+            "chromatic", "bus", "protect", "mute")}
         d["recipe"] = self.recipe.to_dict()
         d["variants"] = self.variants
         return d

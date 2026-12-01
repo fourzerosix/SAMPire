@@ -1,4 +1,4 @@
-"""Curses runner. App (app.py) holds the logic, views.py draws; this file owns the terminal."""
+"""Curses runner. App (app.py) holds the logic, views.py draws, menu.py is the Esc menu; this file owns the terminal."""
 
 from __future__ import annotations
 
@@ -8,13 +8,14 @@ import os
 import sys
 import time
 
+from .._quiet import cache_dir, capture_stderr
 from ..backend import open_backend
 from ..config import save_config
 from ..engine import Engine
 from ..project import Project, ProjectError
-from .app import App
-from .themes import THEMES
 from . import views
+from .app import App
+from .colors import Colors
 
 __all__ = ["App", "build_app", "run_tui"]
 
@@ -36,7 +37,7 @@ def build_app(args, cfg) -> App:
     if args.seed is not None:
         pr.seed = args.seed
     eng = Engine(pr, block=args.block or int(cfg.get("block", 256)), seed=pr.seed)
-    status = "welcome. :demo loads a built-in break, :open FILE or drop a file, ? shows keys, F1-F7 switch views"
+    status = "welcome. Esc opens the menu (themes, samples, layout...). F1-F7 switch views. ? shows the keys"
     app = App(pr, eng, None, status, cfg)
     if args.seed is not None:
         app.seed = args.seed
@@ -44,16 +45,6 @@ def build_app(args, cfg) -> App:
     if getattr(args, "provider", None):
         app.provider = args.provider
     return app
-
-
-def _apply_theme(app: App) -> None:
-    fg, acc, hot, ok, dim = THEMES[app.theme]
-    try:
-        curses.use_default_colors()
-        for i, col in enumerate((fg, acc, hot, ok, dim), start=1):
-            curses.init_pair(i, col if curses.COLORS > 8 or col < 8 else -1, -1)
-    except curses.error:
-        pass
 
 
 def _read_escape(stdscr) -> str:
@@ -68,7 +59,7 @@ def _read_escape(stdscr) -> str:
             continue
         buf += chr(ch) if ch < 256 else ""
     stdscr.nodelay(False)
-    stdscr.timeout(33)
+    stdscr.timeout(40)
     return buf
 
 
@@ -85,13 +76,15 @@ def _read_paste(stdscr) -> str:
             text = text[:-6]
             break
     stdscr.nodelay(False)
-    stdscr.timeout(33)
+    stdscr.timeout(40)
     return text
 
 
 def run_tui(args, cfg) -> int:
     locale.setlocale(locale.LC_ALL, "")
     os.environ.setdefault("ESCDELAY", "25")
+    os.environ.setdefault("JACK_NO_START_SERVER", "1")          # PortAudio's JACK backend must never start a server
+    restore_stderr = capture_stderr(os.path.join(cache_dir(), "stderr.log"))   # ALSA/PortAudio/RtMidi chatter stays off the screen
     app = build_app(args, cfg)
     dev = args.device
     if dev is not None and str(dev).isdigit():
@@ -99,49 +92,53 @@ def run_tui(args, cfg) -> int:
     be, msg = open_backend(app.eng, dev, args.input_device, args.no_output, want_input=args.input_device is not None)
     app.backend = be
     app.say(msg)
-    try:
-        from ..midi import available
+    if not getattr(args, "no_midi", False):
+        try:
+            from ..midi import available
 
-        if available() and not getattr(args, "no_midi", False):
-            app._midi()
-    except Exception:
-        pass
+            if available():
+                app._midi()
+        except Exception as exc:  # noqa: BLE001
+            app.say("MIDI off: %s" % exc)
 
     def loop(stdscr):
         curses.raw()
         curses.curs_set(0)
         stdscr.keypad(True)
-        stdscr.timeout(33)
+        stdscr.timeout(40)
         try:
-            curses.mousemask(curses.ALL_MOUSE_EVENTS)
+            curses.mouseinterval(0)
+            curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
         except curses.error:
             pass
         sys.stdout.write("\x1b[?2004h")                      # bracketed paste: dropped files arrive as one paste
         sys.stdout.flush()
-        _apply_theme(app)
+        colors = Colors(app.theme, app.use_bg)
         if args.demo:
-            app.command("demo")
+            app.command("demo" + ((" " + args.demo) if isinstance(args.demo, str) else ""))
+        if getattr(args, "sample", None):
+            app.command("demo " + args.sample)
+        if getattr(args, "clip", None):
+            app.load_clip(args.clip)
         for f in args.files:
             try:
                 app.load_source(f)
             except Exception as exc:  # noqa: BLE001
                 app.say("could not load %s: %s" % (f, exc))
         last_auto = time.time()
-        last_theme = app.theme
         while not app.quit:
-            if app.theme != last_theme:
-                _apply_theme(app)
-                last_theme = app.theme
-            views.draw(stdscr, app)
+            if app.colors_dirty:
+                colors.use_bg = app.use_bg
+                colors.set_theme(app.theme)
+                app.colors_dirty = False
+            app.ctx = views.draw(stdscr, app, colors)
             ch = stdscr.getch()
-            if ch == 27 and not app.cmd_mode:
+            if ch == 27 and not app.cmd_mode and not app.menu.open:
                 seq = _read_escape(stdscr)
                 if seq.startswith("[200~"):
                     app.on_paste(seq[5:] + _read_paste(stdscr))
                     ch = -1
-                elif seq == "":
-                    pass
-                else:
+                elif seq != "":
                     ch = -1
             elif ch == 27 and app.cmd_mode:
                 seq = _read_escape(stdscr)
@@ -168,5 +165,8 @@ def run_tui(args, cfg) -> int:
         app.pr.autosave()
         app.cfg["seed"] = app.seed
         app.cfg["theme"] = app.theme
+        app.cfg["bg"] = app.use_bg
+        app.cfg["layout"] = dict(app.lay)
         save_config(app.cfg)
+        restore_stderr()
     return 0

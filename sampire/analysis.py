@@ -262,9 +262,9 @@ def estimate_key(x: np.ndarray, sr: int) -> Tuple[str, float]:
     return name, best
 
 
-def percussive_ratio(x: np.ndarray) -> float:
+def percussive_ratio(x: np.ndarray, hop: int = HOP) -> float:
     """Median-filter harmonic/percussive split of the spectrogram. 1.0 = all drums, 0.0 = all sustained."""
-    mag = stft_mag(x)
+    mag = stft_mag(x, N_FFT, hop)
     if mag.shape[1] < 20:
         return 0.5
     h = median_filter(mag, size=(1, 17))
@@ -427,7 +427,7 @@ def embedding(x: np.ndarray, sr: int) -> np.ndarray:
     scal = np.array([
         np.log10(f["centroid"] + 50.0) / 4.3, f["low"], f["high"], min(f["flat"] * 2.0, 1.0), f["zcr"] * 4.0,
         min(f["decay"], 1.0), min(np.log10(len(m) / sr + 0.01) / 2.0 + 0.5, 1.5), f["clarity"],
-        (percussive_ratio(m) if len(m) > 4096 else 0.5), min(max(f["f0"], 1.0), 2000.0) / 2000.0, f["flat"], f["peak"],
+        (percussive_ratio(m, 512) if len(m) > 4096 else 0.5), min(max(f["f0"], 1.0), 2000.0) / 2000.0, f["flat"], f["peak"],
     ], dtype=np.float32)
     v = np.concatenate([shape / 3.0, move / 2.0, scal * 1.5]).astype(np.float32)
     return v
