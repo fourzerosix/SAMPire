@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+A new look, a bigger instrument, and sounds in the box.
+
+- **Interface rebuilt in DanEQ's style:** boxed panels with titles, resizable by mouse drag or `( ) { }`, remembered between runs; a btop-style `Esc` menu; 35 themes (default `sampire`: red, black and white) with optional painted background.
+- **24 solid pads per bank** (6 x 4), colored by content, flashing, with a play-position bar and flags; keys `123456 qwerty asdfgh zxcvbn`. Older 16-pad projects migrate automatically.
+- **Mixer is now a console:** channel strips for every pad plus buses, sends and master; pan, mute, solo, meters, console-taper faders with click, drag, wheel and double-click; per-pad mute/solo in the engine.
+- **Sequencer stretched to fill the space,** solid velocity-colored cells, click to toggle, bigger velocity lane; Edit, Create, Library and Diagnostics redrawn.
+- **Onboard audio:** 35 CC0 sounds (8 loops, 5 public-domain compositions, voice, textures, 18 one-shots) with exact tempo/key and shipped similarity embeddings; `--demo NAME`, `--samples`, Esc > Samples; a folder for the Wydeeye Records album; DanEQ's public-domain clip library on demand (`--clip`, `--list-clips`).
+- **Rocky 9 / ThinLinc fix:** C-library chatter (`ALSA lib ... /dev/snd/seq ... Permission denied`) no longer reaches the screen (stderr goes to `~/.cache/sampire/stderr.log`); MIDI that cannot open turns itself off with a plain-language reason instead of retrying every two seconds; `JACK_NO_START_SERVER` is set.
+- Auto-generated first pattern when you load an onboard sample; `Ctrl-C` quits from anywhere; roll toggle in Sequence is now `\`.
+- Tests: 31 selftest checks, 50 pytest tests including the real interface (menu, themes, drag and drop) in a pseudo-terminal.
+
 ## 0.2.0
 
 Everything the 0.1 design document listed as planned, except Ableton Link, a GUI and an out-of-process engine.
