@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="https://github.com/fourzerosix/SAMPire/blob/main/assets/images/sampire-header.jpg" alt="SAMPire" width="100%">
-</p>
+![SAMPire](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/sampire-header.jpg)
 
 <h1 align="center">SAMPire</h1>
 <p align="center"><b>The sampler that bites back.</b><br>
