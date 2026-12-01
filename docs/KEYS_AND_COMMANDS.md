@@ -4,7 +4,7 @@
 
 | Key | Action |
 |---|---|
-| `1 2 3 4 / q w e r / a s d f / z x c v` | play pads 1 to 16 of the current bank (shift = softer) |
+| `1 2 3 4 5 6 / q w e r t y / a s d f g h / z x c v b n` | play pads 1 to 24 of the current bank in Perform and Sequence (shift = softer) |
 | arrows | move pad selection, or the cursor in the step grid |
 | `Tab` | focus: pads or step grid |
 | `Enter` | trigger the pad, or toggle the step under the cursor |
@@ -27,7 +27,9 @@
 | `^L` | next theme |
 | `:` | command line |
 | `?` | help overlay |
-| `^C` or `^Q` | quit |
+| `Esc` | the menu (back one level inside it) |
+| `( )` `{ }` | resize the main splits (or drag a border with the mouse) |
+| `^C` | quit, from anywhere |
 
 ## Commands (`:`)
 
@@ -80,3 +82,12 @@ Pad notes are `36 + pad index` (bank A 36-51, B 52-67, C 68-83, D 84-99). CC7 ma
 CC16-31 the selected pad's gain, pan, pitch, fine, attack, decay, sustain, release, send A, send B, filter cutoff, filter Q, LFO rate, LFO depth, velocity sensitivity.
 Pitch bend bends all playing voices (+/- 2 semitones). Program change selects a bank. `:midi learn bus1.gain` then move a control to bind it; targets are listed by `sampire.params.targets()`.
 With `:chromatic on`, all MIDI notes play the chromatic pad (C4 = original pitch).
+
+
+## 0.3 additions
+
+Pad keys play only in the Perform and Sequence rooms; in the other rooms the letters are that room's commands. In **Sequence** the roll view toggle moved from `t` to `\`.
+**Mixer** (console): left/right strip, up/down fader (1 dB), `PgUp`/`PgDn` (6 dB), `0` unity, `m` mute, `s` solo, `a`/`d` pan, `Tab` next group, `c` clear bus effects; mouse click/drag/wheel on faders, double-click for unity.
+
+New commands: `demo [NAME]` (onboard sample; `samples` lists them), `samples [NAME]`, `clip [NAME]`, `layout [reset]`, `theme NAME` / `theme bg true|false`, `menu`.
+`:sample [SEC]` still records from the input device.

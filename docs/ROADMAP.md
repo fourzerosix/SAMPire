@@ -19,6 +19,12 @@ Legend: [x] shipped, [ ] not yet.
 - [x] Crash recovery, soak test, diagnostics
 - [x] Optional backends: Rubber Band, aubio, Pedalboard
 
+## 0.3 interface and audio
+- [x] 24 solid pads, DanEQ-style resizable boxed panels, btop-style Esc menu, 35 themes
+- [x] Console-style mixer with faders and meters; stretched sequencer; redrawn rooms
+- [x] 35 onboard CC0 sounds, public-domain clip library, Wydeeye Records folder
+- [x] ALSA/PortAudio/RtMidi noise captured; MIDI fails soft with a reason
+
 ## Next: testing on real hardware (this is the point of the GitHub release)
 - [ ] Audio output and input on Linux, macOS and Rocky 9; latency and dropout report
 - [ ] A real MIDI pad controller (notes, CC, learn, hot-plug) and a real MIDI clock source

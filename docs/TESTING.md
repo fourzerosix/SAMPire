@@ -46,3 +46,11 @@ sampire --diagnostics
 
 Version, `--report` output, what you did, what you expected, what happened, and the last lines of the message log. If a render sounds wrong,
 `sampire --render your.wav --seed N --out bad.wav` reproduces it exactly, so the seed and the input are all that is needed.
+
+
+## 7. 0.3 additions to check
+
+- **Look and feel:** `sampire --demo`, then `Esc`, `Theme`: try three themes. Drag a border. Click pads and sequencer cells. Drag a mixer fader. At 160x45 or larger everything should look stretched and clean; at 80x24 it should still be usable.
+- **Onboard audio:** `sampire --samples`, `sampire --demo bach-prelude-c`, `sampire --demo voice-phrases`. Put the Wydeeye Records files in `sampire/samples/wydeeye-records/` (or `sampire --pack the.zip`) and look for them under `Esc`, `Samples`.
+- **Public-domain clips (needs network):** `sampire --list-clips`, `sampire --clip moon`. The film clips (`barbra`, `farmhouse`, `fire`) also need `ffmpeg`.
+- **Rocky 9 / ThinLinc:** start `sampire --demo`. You should *not* see `ALSA lib ... /dev/snd/seq ... Permission denied` on the screen any more; if MIDI cannot open, Diagnostics (`F7`) shows `MIDI off:` with the reason, and `~/.cache/sampire/stderr.log` holds the raw messages. Please report if either is untrue. To get MIDI there: `sudo usermod -aG audio $USER` and log in again, or `sudo modprobe snd-seq`.

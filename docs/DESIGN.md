@@ -59,7 +59,7 @@ Design principles, in priority order:
 
 - Audio interface for low latency and external input sampling; any class-compliant MIDI pad controller.
 
-## 4. Feature catalogue (v0.2.0)
+## 4. Feature catalogue (v0.3.0)
 
 Status: **done** = implemented and covered by `--selftest` or pytest in a headless environment; **done, hardware untested** = implemented
 against a documented API but not yet exercised with a physical device; **not included** = deliberately left out (reason given).
@@ -110,7 +110,7 @@ filter, drive, bitcrush, rhythmic gate, tape stop, granular, vinyl crackle, mono
 
 | Feature | Status |
 |---|---|
-| 4 banks x 16 pads; modes one-shot, gate, loop, toggle; velocity, gain, pan, pitch, fine tune, ADSR; choke groups; 32 voices | done |
+| 4 banks x **24 pads** (6 x 4); modes one-shot, gate, loop, toggle; velocity, gain, pan, pitch, fine tune, ADSR; choke groups; 32 voices | done |
 | **Realtime per-pad filter (lp/hp/bp) and LFO** (pitch, cutoff, amp, pan; sine/tri/square/saw), exact for any block size | done |
 | **Chromatic mode** (pad keys and MIDI notes play one pad at pitch) | done |
 | **Round robin / random variants** with a `:variant` command | done |
@@ -201,7 +201,7 @@ Offline modules used by both the UI and the headless CLI: `asset.py` (I/O), `ana
 
 ## 6. Quality bar (what `--selftest` proves)
 
-Twenty-seven checks, all headless and deterministic (sixteen core checks plus effects, buses, voice modulation, stems/loops/embeddings, library, MIDI, providers/taste, loudness and bus stems, recovery, optional backends, soak): file I/O and resampling, onset F1 and timing error, tempo across
+Thirty-one checks, all headless and deterministic (sixteen core checks plus effects, buses, voice modulation, stems/loops/embeddings, library, MIDI, providers/taste, loudness and bus stems, recovery, optional backends, soak, onboard samples, 24 pads, stderr/MIDI failure handling, themes and clips): file I/O and resampling, onset F1 and timing error, tempo across
 80 to 140 BPM, pitch/key/class, slice cuts, stretch and pitch accuracy, voice stealing/choke/varispeed, sequencer
 timing identical for block sizes 32 to 4096, full-engine render identical for block 64/256/1000/4096 with effects,
 determinism per seed, bit-exact recording taps, project round trip with undo and relink, creative pipeline, exports,
@@ -225,3 +225,22 @@ limiter ceiling, and CPU headroom for 32 voices.
 ## 8. Where to go next
 
 See `ROADMAP.md`. First: hardware testing and bug reports from real use. Then whatever those tests show matters most.
+
+
+## 4.12 Interface and onboard audio (0.3.0)
+
+| Feature | Status |
+|---|---|
+| **24 solid pads per bank**, colored by what is on them, with flash, play-position bar, mute/solo/flags | done |
+| **DanEQ-style boxed panels**, resizable: drag any border with the mouse, `( ) { }`, `Esc > Layout`; layout remembered | done |
+| **btop-style Esc menu** (nested, clickable): samples, clips, bank, theme, layout, generate, transport, capture, project, export, audio/MIDI | done |
+| **35 themes** (SAMPire red/black/white default, DanEQ's set, extras) with optional painted background | done |
+| **Mixer as a console**: per-pad channel strips (24), 4 buses, sends and master with pan, M/S, meters and console-taper faders; click, drag, wheel, double-click for unity | done |
+| **Stretched sequencer and velocity lane** that fill the space, solid cells colored by velocity, click to toggle | done |
+| **Seven rooms** redrawn with boxes: Perform, Edit (ruler, markers, chop preview), Sequence, Mixer, Create (kit preview), Library (details), Diagnostics | done |
+| **Onboard audio**: 35 CC0 sounds made by code (loops, public-domain compositions, voice, textures, one-shots) with exact tempo/key and precomputed similarity embeddings | done |
+| **Public-domain recordings on demand** (DanEQ's clip library: speeches and film dialogue), cached locally | done, needs network (not testable in the sandbox) |
+| **Wydeeye Records album support**: drop the Bandcamp download into `samples/wydeeye-records/` or `--pack` the zip | done (the album itself cannot be bundled: the free download is gated behind an email address) |
+| **ALSA / PortAudio / RtMidi noise kept off the screen** (stderr logged to `~/.cache/sampire/stderr.log`); MIDI fails soft with a plain-language reason and stops retrying | done; fix for the Rocky 9 ThinLinc `/dev/snd/seq` message, awaiting confirmation on that system |
+| Drag a file, folder or zip onto the terminal to load it | done |
+| Older 16-pad projects migrate to 24 automatically | done |

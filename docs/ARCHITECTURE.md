@@ -62,3 +62,18 @@ from the sequencer tick position and a thread sends them. Both are best effort: 
 - `recipe.OPS`: add a function `(x, sr, rng, params) -> array` and it is available to recipes, the creative engine and the UI.
 - `fx.REGISTRY`: add an effect class with `wet(x)` and it can be used as a master insert.
 - `backend.py`: any object with `start()`, `stop()`, `info()` can drive `Engine.render_block`.
+
+
+## The interface layer (0.3)
+
+```
+tui.py     owns the terminal: curses setup, mouse mode, bracketed paste, stderr capture, the frame loop
+app.py     all behavior and state, no curses drawing: commands, keys, mixer model, mouse handling, layout fractions
+views.py   draws every room into boxes; registers click targets (hits) and draggable borders each frame
+menu.py    the Esc menu: a stack of builders producing Items (label, action, submenu)
+colors.py  theme pairs plus on-demand solid fills; themes.py is the data (35 themes) and the 256-color math
+widgets.py boxes, fader taper, meters, run-length text, hit regions
+_quiet.py  keeps ALSA/PortAudio/RtMidi writes to file descriptor 2 off the screen
+```
+
+Layout is a dictionary of fractions (`perf_h`, `perf_v`, `seq_v`, `edit_h`, `create_v`, `browse_v`) clamped to 15-88 percent; each frame the active view registers its borders so the mouse handler can turn a drag into a new fraction. The test suite drives the real interface in a pseudo-terminal and the logic through `App` directly.
