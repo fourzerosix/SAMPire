@@ -1,4 +1,4 @@
-![SAMPire](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/sampire-logo.png)
+![SAMPire](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/07_moonlit_city_brand_banner.png)
 
 ---
 
