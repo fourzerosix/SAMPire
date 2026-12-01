@@ -21,7 +21,7 @@ It looks like [DanEQ](https://github.com/fourzerosix/DanEQ)'s louder cousin: box
 
 > **Quick taste.** `pip install sampire[all]`, then `sampire --demo`, then press `Space`. A funk break is already chopped, assigned to 24 pads and playing. Now hit `q w e r t y`.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-perform.png" alt="Perform view: 24 solid pads, waveform, pad inspector and the step sequencer" width="100%"></p>
+<p align="center"><img src="https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-perform.png" alt="Perform view: 24 solid pads, waveform, pad inspector and the step sequencer" width="100%"></p>
 
 ## Contents
 
