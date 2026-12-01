@@ -24,7 +24,7 @@ It looks like [DanEQ](https://github.com/fourzerosix/DanEQ)'s louder cousin: box
 
 > **Quick taste.** `pip install sampire[all]`, then `sampire --demo`, then press `Space`. A funk break is already chopped, assigned to 24 pads and playing. Now hit `q w e r t y`.
 
-<p align="center"><img src="https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-perform.png" alt="Perform view: 24 solid pads, waveform, pad inspector and the step sequencer" width="100%"></p>
+![perform-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-perform.png)
 
 ## Contents
 
@@ -111,8 +111,6 @@ sampire --demo lofi-keys-78
 
 Want another sound? `Esc`, `Samples`, pick a loop, a song or a voice. Want your own? Drag a file onto the terminal window, or `:open ~/Music/loop.wav`.
 
-![samples](https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-menu.png)
-
 ## The seven rooms
 
 Switch with `F1` to `F7`, `Ctrl-N`, the tabs (click them), or `:view NAME`.
@@ -125,13 +123,13 @@ The front of the machine. **Pads** on the left, **waveform and pad inspector** o
 
 A big zoomable waveform with a time ruler, beat markers, and a cursor. Drop markers where you want cuts (`m`), delete them (`k`), jump between them (`h` `l`), zoom (`i` `u`), audition a region (`p`), and press **`o`** to put every region on the pads in time order, the classic MPC chop layout. Below: a colored preview of what each chop is, and the analysis. `:loop find` proposes seamless loop points, `:stems` splits the sound into drums, bass and the rest, `:like 3` fills free pads with the chops most similar to the selected pad.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-edit.png" alt="Edit view: waveform with markers, chop preview, analysis" width="100%"></p>
+![screenshot-menu](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-edit.png)
 
 ### F3 Sequence
 
 The step grid, stretched. Every pad has a row; every hit is a solid cell colored by velocity; the playhead is a column of light. Under it, a **velocity lane** for the selected pad. On the right: your patterns, the song chain, and the details of the step under the cursor. `Enter` toggles a step (or **click** a cell), `u`/`i` change velocity, `p` cycles probability, `k` ratchets, `l` sets the length for gate and loop pads, `\` flips to a velocity-glyph roll.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-sequence.png" alt="Sequence view with velocity lane, patterns, song and step inspector" width="100%"></p>
+![edit-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-sequence.png)
 
 ### F4 Mixer
 
@@ -144,19 +142,19 @@ An honest-to-goodness **console**. One channel strip per pad in the bank (24), f
 :fx master add eq high_db=-2
 ```
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-mixer.png" alt="The mixer console with faders, meters, buses, sends and master" width="100%"></p>
+![mixer-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-mixer.png)
 
 ### F5 Create
 
 The creative engine's control room. Tune the generator (how many pads, which slicing mode, how experimental, how much of the original to keep, percussive or melodic, short or long, which pattern style) and press `g` for a kit or `p` for a pattern. A live **kit preview** shows the result. Then be honest: **`y` keeps it, `n` rejects it** (and undoes it), and SAMPire learns your taste.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-create.png" alt="Create view with generator, kit preview and taste" width="100%"></p>
+![create-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-create.png)
 
 ### F6 Library
 
 Your whole sound collection, searchable. `/` to search with plain words plus filters: `kick bpm:85-95 key:C tag:drums rating:3 fav`. `Enter` previews, `o` opens a sample as the new source, `a` drops it on the selected pad. `:similar` finds sounds that sound like the one you are on. The onboard sounds are already in there, tagged.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-library.png" alt="Library view" width="100%"></p>
+![library-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-library.png)
 
 ### F7 Diagnostics
 
@@ -174,7 +172,7 @@ Press **`Esc`** for the menu. It works the way btop's does: arrows and `Enter`, 
 
 The default is **sampire**: red, black and white, straight off the logo. The rest of [DanEQ](https://github.com/fourzerosix/DanEQ)'s theme collection came along (`classic`, `ice`, `fire`, `synthwave`, `matrix`, `nord`, `gruvbox`, `tokyonight`, `dracula`, `catppuccin`, `solarized`, `monokai`, `rosepine`, `kanagawa`, `vaporwave`, `toxic`, and 15 more), plus `blood-moon`, `sp404`, `mpc` and `bone`. Pick one in `Esc`, `Theme`, press `^L` to cycle, or `:theme nord`. `:theme bg false` lets your terminal's own background show through.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-themes.png" alt="Six of the themes" width="100%"></p>
+![themes-view](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/screenshot-themes.png)
 
 ## Onboard sounds
 
@@ -207,18 +205,6 @@ SAMPire arrives with **35 sounds** so there is always something to chop. Everyth
 `sampire --samples` lists them all; `sampire --demo NAME` starts with one; `Esc`, `Samples` loads one live. Tempo and key for these are exact, not guessed.
 
 These are synthesized, not recordings of live musicians. For **real public-domain recordings** (speeches, film dialogue) SAMPire borrows DanEQ's clip library: `sampire --list-clips`, then `sampire --clip moon` (Apollo 11), `infamy`, `jfk`, `jazzsinger`, `barbra`... They download on first use into `~/.cache/sampire/clips`. Add your own sources in `~/.config/sampire/clips.json`.
-
-### Adding the Wydeeye Records album
-
-The free single *What I Got* from [Wydeeye Records on Bandcamp](https://wydeeyedrecords.bandcamp.com/album/what-i-got-single) is a perfect crate to dig. Bandcamp asks for an email address before a free download, so SAMPire cannot fetch it for you, but it takes a minute:
-
-```bash
-# download the zip from Bandcamp (FLAC or WAV is best), then either
-sampire --pack ~/Downloads/what-i-got-single.zip        # import it into your library, or
-unzip ~/Downloads/what-i-got-single.zip -d sampire/samples/wydeeye-records/    # make it part of the install
-```
-
-Either way it then appears under `Esc`, `Samples`, `Wydeeye Records` and in the Library. Credit and rights belong to the artist.
 
 ## Recipes
 
