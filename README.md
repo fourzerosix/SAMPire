@@ -405,3 +405,7 @@ More: [docs/DESIGN.md](docs/DESIGN.md) (everything, with honest status), [docs/A
 Made by Jeremy Bell ([fourzerosix](https://github.com/fourzerosix)), alongside [DanEQ](https://github.com/fourzerosix/DanEQ). Header art lives in `assets/images`. Licensed **GPL-3.0-only**. Onboard sounds: **CC0-1.0**.
 
 *Dig. Chop. Flip. Repeat.*
+
+---
+
+![moonlit-city](https://github.com/fourzerosix/SAMPire/blob/main/assets/images/07_moonlit_city_brand_banner.png)
