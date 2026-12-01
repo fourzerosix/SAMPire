@@ -111,7 +111,7 @@ sampire --demo lofi-keys-78
 
 Want another sound? `Esc`, `Samples`, pick a loop, a song or a voice. Want your own? Drag a file onto the terminal window, or `:open ~/Music/loop.wav`.
 
-<p align="center"><img src="https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-menu.png" alt="The Esc menu with the Samples submenu" width="100%"></p>
+![samples](https://raw.githubusercontent.com/fourzerosix/SAMPire/main/assets/images/screenshot-menu.png)
 
 ## The seven rooms
 
