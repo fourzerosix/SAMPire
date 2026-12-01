@@ -2,9 +2,12 @@
 
 ---
 
-<h1 align="center">SAMPire</h1>
-<p align="center"><b>The sampler that bites back.</b><br>
-A terminal sampler, chopper and drum machine with a 24-pad MPC-style grid, a real mixing console, and a creative engine that does the digging for you.</p>
+# SAMPire
+*The sampler that bites back*.
+
+A terminal sampler, chopper and drum machine with a 24-pad MPC-style grid, a real mixing console, and a creative engine that will gladly do the digging for you.</p>
+
+---
 
 <p align="center">
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-red"></a>
