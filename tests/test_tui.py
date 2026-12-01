@@ -107,10 +107,14 @@ def test_real_curses_ui_every_workspace_and_drag_drop(tmp_path):
     asset.save_audio(str(drop), demo.drum_break(100, 2), 48000)
     steps = [("perf", " ", 1.0), ("edit", b"\x1bOQ", 0.8), ("seq", b"\x1bOR", 0.8), ("mix", ":view 4\r", 0.8),
              ("fx", ":fx bus1 add compressor\r", 0.8), ("create", ":view create\r", 0.8), ("browse", ":view browse\r", 0.8),
-             ("diag", ":view diag\r", 0.8), ("back", ":view 1\r", 0.5), ("paste", b"\x1b[200~" + str(drop).encode() + b"\x1b[201~", 2.0)]
+             ("diag", ":view diag\r", 0.8), ("theme", ":theme nord\r:theme bg false\r:theme sampire\r", 0.8), ("menu", b"\x1b", 0.6),
+             ("sub", b"\x1bOB\x1bOB\r", 0.6), ("closed", b"\x1b\x1b", 0.6), ("back", ":view 1\r", 0.5), ("paste", b"\x1b[200~" + str(drop).encode() + b"\x1b[201~", 2.0)]
     shots, code = _session(steps)
-    want = {"perf": "PLAY", "edit": "markers", "seq": "STEPS", "mix": "MIXER", "fx": "compressor", "create": "CREATIVE ENGINE",
-            "browse": "LIBRARY", "diag": "DIAGNOSTICS", "paste": "loaded 1 file"}
+    want = {"perf": "Sequencer", "edit": "markers", "seq": "Step grid", "mix": "Console", "fx": "compressor", "create": "Generator",
+            "browse": "Library", "diag": "Messages", "paste": "loaded 1 file"}
     for label, needle in want.items():
         assert needle in shots[label], "%s view missing %r" % (label, needle)
+    assert "Samples" in shots["menu"] and "Resume" in shots["menu"], "the Esc menu did not open"
+    assert "Loops" in shots["sub"], "the Samples submenu did not open"
+    assert "Resume" not in shots["closed"], "the menu did not close"
     assert code == 0
