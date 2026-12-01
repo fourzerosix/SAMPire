@@ -9,8 +9,8 @@ Album pages:
 
 How to get the files (Bandcamp asks for an email address for free downloads, so this cannot be automated):
 
-1. Open the album page, choose "Buy Now" / enter $0, and enter your email.
-2. Download the zip (FLAC or WAV is best for sampling; MP3 also works).
+1. Open the album page, choose "Buy Now" - enter $0, and enter your email.
+2. Download the zip (FLAC or WAV is best for sampling - MP3 also works).
 3. Either unzip the files into this folder, or run `sampire --pack ~/Downloads/what-i-got-single.zip` to import the zip into your library.
 
 Credit: WydeEyed Records. Rights and licensing for these tracks belong to the artist.
