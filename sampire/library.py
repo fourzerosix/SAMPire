@@ -161,7 +161,7 @@ class Library:
              analysis.loudness_lufs(head, sr), 0.0, label, fh, time.time(), full, full, full, ",".join(sorted(tags)), emb,
              st.st_size, st.st_mtime))
 
-    def add_known(self, full: str, name: str, dur: float, bpm: float, key: str, label: str, tags: Iterable[str], emb: np.ndarray, sr: int = SAMPLE_RATE) -> None:
+    def add_known(self, full: str, name: str, dur: float, bpm: float, key: str, label: str, tags: Iterable[str], emb: np.ndarray, sr: int = SAMPLE_RATE, commit: bool = True) -> None:
         """Insert a file whose metadata is already known (the onboard samples ship with theirs), with no analysis at all."""
         st = os.stat(full)
         self.db.execute(
@@ -170,7 +170,8 @@ class Library:
             " COALESCE((SELECT rating FROM samples WHERE path=?),0), COALESCE((SELECT fav FROM samples WHERE path=?),0),?,?,?,?)",
             (full, name, dur, sr, 2, bpm, 1.0 if bpm else 0.0, key, 0.0, 0.0, 0.0, label, "", time.time(), full, full, full,
              ",".join(sorted(set(tags))), np.asarray(emb, dtype=np.float32).tobytes(), st.st_size, st.st_mtime))
-        self.db.commit()
+        if commit:
+            self.db.commit()
 
     # ------------------------------------------------------------------ queries
     def _rows(self, cur) -> List[Row]:

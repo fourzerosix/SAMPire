@@ -10,8 +10,8 @@ SAMPLE_RATE = 48000        # internal rate; every imported asset is converted to
 PPQ = 960                  # sequencer ticks per quarter note (same as the Akai MPC Sample)
 BLOCK = 256                # frames per audio callback (5.3 ms at 48 kHz)
 MAX_VOICES = 32            # simultaneous stereo voices (SP-404MKII and MPC Sample class)
-PADS_PER_BANK = 24         # 6 columns x 4 rows of pads
-PAD_COLS = 6
+PADS_PER_BANK = 16         # 4 columns x 4 rows of pads
+PAD_COLS = 4
 PAD_ROWS = 4
 NUM_BANKS = 4              # A-D, 64 pads total
 SKIPBACK_SECONDS = 60      # rolling capture length
@@ -25,6 +25,9 @@ DEFAULTS = {
     "seed": 1,
     "last_dir": "",
     "latency_comp_ms": 0.0,
+    "metronome": False,
+    "count_in_bars": 0,
+    "browse_dir": "",
 }
 
 

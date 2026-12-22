@@ -52,6 +52,10 @@ class Pad:
     bus: int = 0                                # mixer group bus 0..3
     protect: bool = False                       # never steal this pad's voices
     mute: bool = False                          # silenced (mixer M button)
+    drive: float = 0.0                          # realtime per-voice saturation 0..1
+    crush_bits: int = 16                        # realtime bit depth (16 = off)
+    crush_down: int = 1                         # realtime sample-rate divider (1 = off)
+    inserts: List[dict] = field(default_factory=list)   # per-pad insert effects: {"type": "peq", ..., "mix": 1.0, "on": True}
     variants: List[dict] = field(default_factory=list)   # extra {"start","end","recipe"} for round robin
     variation: str = "none"                     # none | round_robin | random
     # derived, not saved
@@ -68,10 +72,16 @@ class Pad:
     def empty(self) -> bool:
         return self.asset_id is None or self.end <= self.start
 
+    def live_key(self) -> tuple:
+        """Everything a playing voice follows while you turn a knob."""
+        return (self.gain_db, self.pan, self.pitch, self.fine, self.sustain, self.release, self.filter_kind, self.filter_cut, self.filter_q,
+                self.lfo_target, self.lfo_rate, self.lfo_depth, self.lfo_shape, self.drive, self.crush_bits, self.crush_down)
+
     def clear(self) -> None:
         self.asset_id, self.start, self.end, self.sample, self.name, self.label = None, 0, 0, None, "", ""
         self.recipe = Recipe()
         self.variants, self.variant_samples = [], []
+        self.inserts = []
 
     def render_key(self) -> str:
         return "|".join(str(v) for v in (self.asset_id, self.start, self.end, self.recipe.key(), self.reverse,
@@ -122,9 +132,10 @@ class Pad:
             "index", "name", "label", "asset_id", "start", "end", "mode", "reverse", "gain_db", "pan", "pitch", "fine",
             "attack", "decay", "sustain", "release", "choke_group", "vel_sens", "send_a", "send_b", "lp_cut", "hp_cut",
             "midi_note", "variation", "filter_kind", "filter_cut", "filter_q", "lfo_target", "lfo_rate", "lfo_depth", "lfo_shape",
-            "chromatic", "bus", "protect", "mute")}
+            "chromatic", "bus", "protect", "mute", "drive", "crush_bits", "crush_down")}
         d["recipe"] = self.recipe.to_dict()
         d["variants"] = self.variants
+        d["inserts"] = [dict(i) for i in self.inserts]
         return d
 
     @staticmethod
@@ -132,10 +143,12 @@ class Pad:
         d = dict(d)
         rec = Recipe.from_dict(d.pop("recipe", None))
         variants = d.pop("variants", [])
+        inserts = d.pop("inserts", [])
         known = set(Pad.__dataclass_fields__.keys())
         p = Pad(**{k: v for k, v in d.items() if k in known})
         p.recipe = rec
         p.variants = variants
+        p.inserts = [dict(i) for i in inserts]
         return p
 
 

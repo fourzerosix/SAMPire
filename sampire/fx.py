@@ -225,19 +225,61 @@ class EQFX(FX):
     DEFAULTS = {"low_db": 0.0, "low_hz": 120.0, "mid_db": 0.0, "mid_hz": 1000.0, "mid_q": 1.0, "high_db": 0.0, "high_hz": 8000.0, "mix": 1.0}
 
     def _update(self, first: bool = False) -> None:
-        self.stages = []
+        stages = []
         for kind, hz, db, q in (("lowshelf", self.low_hz, self.low_db, 0.707), ("peak", self.mid_hz, self.mid_db, self.mid_q),
                                 ("highshelf", self.high_hz, self.high_db, 0.707)):
             if abs(db) > 0.01:
-                self.stages.append(dsp.biquad_coeffs(kind, hz, q, self.sr, db))
-        old = getattr(self, "zis", [])
-        self.zis = [old[i] if i < len(old) else np.zeros((2, 2)) for i in range(len(self.stages))]
+                stages.append(dsp.biquad_coeffs(kind, hz, q, self.sr, db))
+        old = getattr(self, "_pair", ([], []))[1]
+        self._pair = (stages, [old[i] if i < len(old) else np.zeros((2, 2)) for i in range(len(stages))])   # one atomic swap: safe while audio runs
+
+    def wet(self, x, key=None):
+        stages, zis = self._pair
+        y = x
+        for i, (b, a) in enumerate(stages):
+            y, zis[i] = lfilter(b, a, y, axis=0, zi=zis[i])
+        return y.astype(F32)
+
+
+class ParamEQFX(FX):
+    """Four band parametric EQ for the per-pad insert slot: low shelf, two peaking bands, high shelf.
+    `response()` gives the combined magnitude curve in dB, which the interface draws live."""
+    name = "peq"
+    DEFAULTS = {"b1_hz": 100.0, "b1_db": 0.0, "b2_hz": 400.0, "b2_db": 0.0, "b2_q": 1.0, "b3_hz": 2500.0, "b3_db": 0.0, "b3_q": 1.0,
+                "b4_hz": 8000.0, "b4_db": 0.0, "mix": 1.0}
+    BANDS = (("lowshelf", "b1"), ("peak", "b2"), ("peak", "b3"), ("highshelf", "b4"))
+
+    def _band_coeffs(self, i: int):
+        kind, p = self.BANDS[i]
+        q = getattr(self, p + "_q", 0.707)
+        return dsp.biquad_coeffs(kind, getattr(self, p + "_hz"), q, self.sr, getattr(self, p + "_db"))
+
+    def _update(self, first: bool = False) -> None:
+        old = getattr(self, "_zis", {})
+        active = [(i, self._band_coeffs(i)) for i in range(4) if abs(getattr(self, self.BANDS[i][1] + "_db")) > 0.01]
+        self._zis = {i: old.get(i, np.zeros((2, 2))) for i, _ in active}
+        self._bands = active                       # replaced as a whole: the audio thread only ever sees a consistent list
 
     def wet(self, x, key=None):
         y = x
-        for i, (b, a) in enumerate(self.stages):
-            y, self.zis[i] = lfilter(b, a, y, axis=0, zi=self.zis[i])
+        zis = self._zis
+        for i, (b, a) in self._bands:
+            z = zis.get(i)
+            if z is None:
+                z = zis[i] = np.zeros((2, 2))
+            y, zis[i] = lfilter(b, a, y, axis=0, zi=z)
         return y.astype(F32)
+
+    def response(self, freqs: np.ndarray) -> np.ndarray:
+        """Magnitude in dB at the given frequencies (Hz), all active bands combined."""
+        from scipy.signal import freqz
+
+        w = 2.0 * np.pi * np.asarray(freqs, dtype=np.float64) / self.sr
+        total = np.zeros(len(w))
+        for _, (b, a) in list(self._bands):
+            _, h = freqz(b, a, worN=w)
+            total += 20.0 * np.log10(np.maximum(np.abs(h), 1e-6))
+        return total
 
 
 class DriveFX(FX):
@@ -458,7 +500,7 @@ class PedalboardFX(FX):
         return np.ascontiguousarray(y.T, dtype=F32)[: len(x)]
 
 
-REGISTRY = {c.name: c for c in (DelayFX, ReverbFX, FilterFX, EQFX, DriveFX, CrushFX, RingModFX, CompressorFX, ChorusFX, FlangerFX,
+REGISTRY = {c.name: c for c in (DelayFX, ReverbFX, FilterFX, EQFX, ParamEQFX, DriveFX, CrushFX, RingModFX, CompressorFX, ChorusFX, FlangerFX,
                                 PhaserFX, TapeFX, VinylFX, PedalboardFX)}
 
 
@@ -470,7 +512,10 @@ def make_fx(name: str, sr: int, **kw) -> FX:
 
 def from_spec(spec: dict, sr: int) -> FX:
     d = dict(spec)
-    return make_fx(d.pop("type"), sr, **d)
+    on = d.pop("on", True)
+    fx = make_fx(d.pop("type"), sr, **d)
+    fx.enabled = bool(on)
+    return fx
 
 
 def list_effects() -> List[str]:

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import queue
 import time
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
@@ -72,6 +72,25 @@ class Engine:
         self.bus_peak = [0.0] * NUM_BUSES
         self.pad_level = np.zeros(128, dtype=np.float32)      # per-pad meter (envelope based), decays every block
         self.solo_pads: set = set()
+        # per-pad insert effects (EQ, drive, delay...) with a wet percentage each
+        self.inserts: Dict[int, List] = {}
+        self._padbuf: Dict[int, np.ndarray] = {}
+        self._ins_idle: Dict[int, int] = {}
+        # metronome and count-in (heard through the output only: never recorded)
+        self.metronome = False
+        self.metro_vol = 0.5
+        self.count_in_beats = 0                  # 0 = off; used by the interface when it starts a recording
+        self._counting = 0                       # count-in beats still to play
+        self._count_total = 0
+        self._count_frames = 0
+        self._count_then = (True, False)         # (start the sequencer, start the master recorder) when the count ends
+        self._rec_at: Optional[int] = None       # frame at which a count-in starts the master recorder (the music's first frame)
+        self._free_frames = 0                    # free-running click while stopped
+        self._free_beat = 0
+        self._clicks: List[list] = []
+        self._click_hi = self._make_click(1760.0, 0.035)
+        self._click_lo = self._make_click(1175.0, 0.028)
+        self.beats_per_bar = 4
         self.cpu = 0.0
         self.underruns = 0
         self.input_overruns = 0
@@ -137,6 +156,7 @@ class Engine:
         self.sched.seed = pr.seed
         self.sched.bpm = pr.bpm
         self.apply_settings()
+        self.refresh_inserts()
 
     def set_project(self, project: Project) -> None:
         self.cmds.put(("project", project))
@@ -218,6 +238,106 @@ class Engine:
                 "device_state": "stalled" if stalled else self.device_state, "frames": self.frame, "playing": self.playing,
                 "bpm": self.sched.bpm, "clock_out": self.clock_out, "external_sync": self.external_sync}
 
+    # -------------------------------------------------------------- per-pad inserts
+    def refresh_inserts(self, gi: Optional[int] = None) -> None:
+        """Make the engine's insert chains match the pads' insert specs. Same effect types in the same order are updated in
+        place (so a knob turn does not reset delay or reverb tails); anything else is rebuilt."""
+        pads = [self.project.pad(gi)] if gi is not None else [p for p in self.project.all_pads() if p.inserts or p.index in self.inserts]
+        for pad in pads:
+            specs = pad.inserts
+            cur = self.inserts.get(pad.index, [])
+            if [s["type"] for s in specs] == [f.name for f in cur] and specs:
+                for f, sp in zip(cur, specs):
+                    params = {k: v for k, v in sp.items() if k not in ("type", "on")}
+                    f.set(**params)
+                    f.enabled = bool(sp.get("on", True))
+                continue
+            built = []
+            for sp in specs:
+                try:
+                    built.append(from_spec(sp, self.sr))
+                except Exception:
+                    pass
+            if built:
+                self.inserts[pad.index] = built
+            else:
+                self.inserts.pop(pad.index, None)
+                self._padbuf.pop(pad.index, None)
+                self._ins_idle.pop(pad.index, None)
+
+    # -------------------------------------------------------------- metronome and count-in
+    def _make_click(self, freq: float, dur: float) -> np.ndarray:
+        n = int(dur * self.sr)
+        t = np.arange(n) / self.sr
+        y = np.sin(2 * np.pi * freq * t) * np.exp(-t * 90.0) * np.minimum(t / 0.0008, 1.0)
+        return np.repeat(y[:, None].astype(F32), 2, axis=1)
+
+    def set_metronome(self, on: bool) -> None:
+        self.metronome = bool(on)                  # a plain bool: safe to set at once, so the UI reads it back truthfully
+        self.cmds.put(("metro", bool(on)))
+
+    def count_in(self, beats: int, play: bool = True, record: bool = False) -> None:
+        """Click `beats` beats, then start the sequencer (and the master recorder). The clicks are not recorded."""
+        self.cmds.put(("count", int(beats), bool(play), bool(record)))
+
+    def _metro_block(self, f0: int, n: int) -> Optional[np.ndarray]:
+        """Click audio for [f0, f0+n): count-in, or beats from the sequencer while playing, or a free-running click while stopped."""
+        hits = []                                  # (offset, accent)
+        bpb = max(int(self.beats_per_bar), 1)
+        if self._counting > 0:
+            spb = max(int(self.sr * 60.0 / max(self.sched.bpm, 20.0)), 1)
+            o = max(self._count_frames, 0)
+            while o < n and self._counting > 0:
+                beat_no = self._count_total - self._counting
+                hits.append((o, beat_no % bpb == 0))
+                self._counting -= 1
+                o += spb
+                if self._counting == 0:                           # the count is over at `o`: start the music exactly there
+                    play, rec = self._count_then
+                    start_at = f0 + o                              # one beat after the last click
+                    if play:
+                        self.sched.start(start_at)
+                        self.playing = True
+                        self._clock_pos = 0.0
+                        if self.clock_out:
+                            self.clock_q.put("start")
+                    if rec:
+                        self._rec_at = start_at                    # the take begins with the music, not with the click
+                    break
+            self._count_frames = o - n if self._counting > 0 else 0
+        elif self.metronome and self.playing:
+            t0, t1 = self.sched.tick_at(f0), self.sched.tick_at(f0 + n)
+            b0, b1 = int(np.ceil(t0 / PPQ - 1e-9)), int(np.ceil(t1 / PPQ - 1e-9))
+            for b in range(b0, b1):
+                fo = int(round(self.sched.frame_of(b * PPQ))) - f0
+                hits.append((min(max(fo, 0), n - 1), b % bpb == 0))
+        elif self.metronome:
+            spb = max(int(self.sr * 60.0 / max(self.sched.bpm, 20.0)), 1)
+            o = self._free_frames
+            while o < n:
+                hits.append((o, self._free_beat % bpb == 0))
+                self._free_beat += 1
+                o += spb
+            self._free_frames = o - n
+        else:
+            self._free_frames, self._free_beat = 0, 0
+        for off, accent in hits:
+            self._clicks.append([self._click_hi if accent else self._click_lo, 0, off])
+        if not self._clicks:
+            return None
+        buf = np.zeros((n, 2), dtype=F32)
+        alive = []
+        for c in self._clicks:
+            data, pos, off = c
+            m = min(len(data) - pos, n - off)
+            if m > 0:
+                buf[off:off + m] += data[pos:pos + m]
+            c[1], c[2] = pos + max(m, 0), 0
+            if c[1] < len(data):
+                alive.append(c)
+        self._clicks = alive
+        return buf * F32(self.metro_vol)
+
     # -------------------------------------------------------------- internals
     def _drain(self) -> None:
         for _ in range(512):
@@ -246,6 +366,8 @@ class Engine:
                 self.playing = True
             elif k == "stop":
                 self.playing = False
+                self._counting = 0                              # stopping during a count-in cancels it (and the pending recording)
+                self._rec_at = None
                 if self.clock_out:
                     self.clock_q.put("stop")
                 for v in self.voices:
@@ -260,6 +382,7 @@ class Engine:
             elif k == "project":
                 self.project = c[1]
                 self.voices = []
+                self.inserts, self._padbuf, self._ins_idle = {}, {}, {}
                 self.sync_from_project()
             elif k == "bend":
                 self.bend = c[1]
@@ -282,6 +405,17 @@ class Engine:
                 self.live.sort()
             elif k == "audition":
                 self._aud = [(c[1] * F32(c[2]), 0)]
+            elif k == "metro":
+                self.metronome = c[1]
+                self._free_frames, self._free_beat = 0, 0
+            elif k == "count":
+                self._rec_at = None
+                self.playing = False
+                self._counting = self._count_total = int(c[1])
+                self._count_frames = 0
+                self._count_then = (c[2], c[3])
+            elif k == "inserts":
+                self.refresh_inserts(c[1])
 
     def _live_trigger(self, pad_index: int, vel: float, plock: Optional[dict]) -> None:
         self._start_voice(pad_index, vel, plock)
@@ -333,13 +467,16 @@ class Engine:
         pan = float(np.clip(pad.pan + float(pl.get("pan", 0.0)), -1.0, 1.0))
         ang = (pan + 1.0) * np.pi / 4.0
         gains = np.array([np.cos(ang), np.sin(ang)], dtype=F32) * F32(g) * F32(np.sqrt(2.0))
-        mod = Mod(pad.filter_kind, pad.filter_cut, pad.filter_q, pad.lfo_target, pad.lfo_rate, pad.lfo_depth, pad.lfo_shape) \
-            if (pad.filter_kind or pad.lfo_target) else None
+        mod = Mod(pad.filter_kind, pad.filter_cut, pad.filter_q, pad.lfo_target, pad.lfo_rate, pad.lfo_depth, pad.lfo_shape,
+                  pad.drive, pad.crush_bits, pad.crush_down)
+        loop = pad.mode == "loop" or bool(pl.get("loop"))
         self._seq += 1
         v = Voice(pad_index, data, rate, gains, int(pad.attack * self.sr), int(pad.decay * self.sr), pad.sustain,
-                  int(pad.release * self.sr), pad.mode == "loop", pad.mode, pad.choke_group, float(pl.get("send_a", pad.send_a)),
+                  int(pad.release * self.sr), loop, "loop" if loop else pad.mode, pad.choke_group, float(pl.get("send_a", pad.send_a)),
                   float(pl.get("send_b", pad.send_b)), self._seq, self.frame, tag, int(np.clip(pad.bus, 0, NUM_BUSES - 1)),
                   pad.protect, mod, g, pan, self.sr)
+        v.pad_ref, v.last_key, v.vgain = pad, pad.live_key(), vgain
+        v.pl_gain, v.pl_pan, v.pl_pitch = float(pl.get("gain_db", 0.0)), float(pl.get("pan", 0.0)), float(pl.get("pitch", 0.0))
         if self.bend:
             v.set_bend(2.0 ** (self.bend / 12.0))
         live = [x for x in self.voices if not x.releasing]
@@ -358,8 +495,17 @@ class Engine:
             return
         sa, sb = self._sa[a:b], self._sb[a:b]
         alive = []
+        touched = set()
         for v in self.voices:
-            tgt = self._bus[v.bus][a:b]
+            if v.pad in self.inserts:
+                buf = self._padbuf.get(v.pad)
+                if buf is None:
+                    buf = self._padbuf[v.pad] = np.zeros((MAXN, 2), dtype=F32)
+                tgt = buf[a:b]
+                touched.add(v.pad)
+                self._ins_idle[v.pad] = 0
+            else:
+                tgt = self._bus[v.bus][a:b]
             counted = self.only_bus is None or v.bus == self.only_bus
             if v.send_a > 0 or v.send_b > 0:
                 tmp = np.zeros_like(tgt)
@@ -376,6 +522,21 @@ class Engine:
             if ok and not v.dead:
                 alive.append(v)
         self.voices = alive
+        # insert chains: run for pads that sounded in this stretch, and a while after (so echoes and reverb tails ring out)
+        for gi, chain in list(self.inserts.items()):
+            idle = self._ins_idle.get(gi, 10 ** 9)
+            if gi not in touched and idle > self.sr * 4:
+                continue
+            buf = self._padbuf.get(gi)
+            if buf is None:
+                buf = self._padbuf[gi] = np.zeros((MAXN, 2), dtype=F32)
+            y = buf[a:b]
+            for fx in chain:
+                y = fx.process(y)
+            self._bus[int(np.clip(self.project.pad(gi).bus, 0, NUM_BUSES - 1))][a:b] += y
+            buf[a:b] = 0.0
+            if gi not in touched:
+                self._ins_idle[gi] = idle + (b - a)
 
     # -------------------------------------------------------------- the audio path
     def render_block(self, n: int) -> np.ndarray:
@@ -384,6 +545,13 @@ class Engine:
         if n > MAXN:
             n = MAXN
         self._drain()
+        for v in self.voices:                       # follow the knobs: a pad's gain, pan, pitch, filter... apply to notes already sounding
+            pr = v.pad_ref
+            if pr is not None:
+                k = pr.live_key()
+                if k != v.last_key:
+                    v.last_key = k
+                    v.apply_live(pr, self.sr)
         for b in self._bus:
             b[:n] = 0.0
         self._sa[:n] = 0.0
@@ -461,12 +629,22 @@ class Engine:
                 if lv > self.pad_level[v.pad]:
                     self.pad_level[v.pad] = lv
         self.skip.write(mix)
-        self.rec.write(mix)
+        if self._rec_at is not None and self.frame + n > self._rec_at:
+            self.rec.start()
+            self.rec.write(mix[max(self._rec_at - self.frame, 0):])
+            self._rec_at = None
+        else:
+            self.rec.write(mix)
         self.resample_rec.write(mix)
+        out = mix
+        if self.metronome or self._counting > 0 or self._clicks:
+            click = self._metro_block(self.frame, n)
+            if click is not None:
+                out = dsp.soft_limit(mix + click).astype(F32, copy=False)     # heard, but never written to a recorder
         self.frame += n
         dt = time.perf_counter() - t0
         self.cpu = 0.9 * self.cpu + 0.1 * (dt / (n / float(self.sr)))
-        return mix
+        return out
 
     def _record_roll_hit(self, pad_i: int, vel: float) -> None:
         lt = self.sched.local_tick(self.frame)

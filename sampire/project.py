@@ -25,7 +25,7 @@ from .config import DEFAULT_BPM, NUM_BANKS, PADS_PER_BANK, SAMPLE_RATE
 from .pad import Bank, Pad, make_banks
 from .sequencer import Pattern
 
-FORMAT = 2
+FORMAT = 3
 AUTOSAVE_KEEP = 5
 
 
@@ -53,6 +53,7 @@ class Project:
         self._undo: List[str] = []
         self._redo: List[str] = []
         self.dirty = False
+        self.migration_note = ""
 
     # -- pads
     def pad(self, gi: int) -> Pad:
@@ -107,26 +108,38 @@ class Project:
         return True
 
     def _migrate_pads(self, old: int) -> None:
-        """Projects saved with `old` pads per bank: keep every pad in the same bank and slot, renumber global indices."""
+        """A project saved with `old` pads per bank: keep every pad in the same bank and slot and renumber the global indices.
+        Going to fewer pads per bank drops the slots that no longer exist (and their sequencer hits); what was dropped is
+        counted in `self.migration_note` so the interface can say so."""
+        from .pad import Pad
+
+        dropped = 0
         for bank in self.banks:
             slots = {p.index % old: p for p in bank.pads if p.index // old == bank.index}
             new = []
-            for s in range(PADS_PER_BANK):
-                p = slots.get(s)
+            for s_ in range(PADS_PER_BANK):
+                p = slots.get(s_)
                 if p is None:
-                    from .pad import Pad
-
-                    p = Pad(index=bank.index * PADS_PER_BANK + s)
-                p.index = bank.index * PADS_PER_BANK + s
-                if p.midi_note and 36 <= p.midi_note <= 36 + 64 + 27:
+                    p = Pad(index=bank.index * PADS_PER_BANK + s_)
+                p.index = bank.index * PADS_PER_BANK + s_
+                if p.midi_note and 36 <= p.midi_note <= 36 + 100:
                     p.midi_note = 36 + p.index if 36 + p.index <= 127 else -1
                 new.append(p)
+            dropped += sum(1 for k, p in slots.items() if k >= PADS_PER_BANK and not p.empty)
             bank.pads = new
         for pat in self.patterns.values():
+            keep = []
             for e in pat.events:
-                e.pad = (e.pad // old) * PADS_PER_BANK + (e.pad % old)
-            pat.pad_offset = {(k // old) * PADS_PER_BANK + (k % old): v for k, v in pat.pad_offset.items()}
+                slot = e.pad % old
+                if slot >= PADS_PER_BANK:
+                    dropped += 1
+                    continue
+                e.pad = (e.pad // old) * PADS_PER_BANK + slot
+                keep.append(e)
+            pat.events = keep
+            pat.pad_offset = {(k // old) * PADS_PER_BANK + (k % old): v for k, v in pat.pad_offset.items() if k % old < PADS_PER_BANK}
             pat.touch()
+        self.migration_note = "migrated from %d to %d pads per bank%s" % (old, PADS_PER_BANK, ("; %d pads/hits no longer fit and were dropped" % dropped) if dropped else "")
 
     def _model(self) -> dict:
         return {

@@ -25,7 +25,7 @@ KIT_ORDER = ["kick", "snare", "hat", "open_hat", "tom", "perc", "bass", "tone"]
 
 @dataclass
 class KitParams:
-    pads: int = 24
+    pads: int = 16
     mode: str = "hybrid"                 # transient | hybrid | grid | equal | silence
     sensitivity: float = 0.5
     experimental: float = 0.3            # 0 = leave every chop alone, 1 = transform nearly all of them
@@ -391,7 +391,7 @@ def parse_instruction(text: str) -> dict:
     k = plan["kit"]
     n = _num(t, r"(\d+|one|two|three|four|five|six|eight|twelve|sixteen)\s*(?:pieces|chops|slices|pads|parts)")
     if n:
-        k["pads"] = int(np.clip(n, 2, 24))
+        k["pads"] = int(np.clip(n, 2, 16))
     ops: List[str] = []
     for word, op in (("reverse", "reverse"), ("backwards", "reverse"), ("pitch down", "pitch_down"), ("lower", "pitch_down"),
                      ("pitch up", "pitch_up"), ("higher", "pitch_up"), ("stretch", "stretch"), ("stutter", "stutter"),

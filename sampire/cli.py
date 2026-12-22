@@ -16,7 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("files", nargs="*", help="audio file(s) to load (first becomes the source)")
     p.add_argument("--version", action="version", version="sampire " + __version__)
     p.add_argument("--demo", nargs="?", const=True, default=False, metavar="NAME", help="open with an onboard sample (default funk-break-102; try lofi-keys-78, bach-prelude-c, voice-phrases)")
-    p.add_argument("--samples", action="store_true", help="list the onboard samples (loops, songs, voices, textures, one-shots) and exit")
+    p.add_argument("--samples", nargs="?", const=True, default=False, metavar="WHAT", help="list the onboard sounds, or the sounds of one pack, machine or kind (loop, song, machine, sfx, tr808...), and exit")
     p.add_argument("--sample", metavar="NAME", help="open with this onboard sample")
     p.add_argument("--clip", metavar="NAME|PATH|URL", help="open with a public domain clip (downloaded on first use) or a file or URL")
     p.add_argument("--list-clips", action="store_true", help="list the public domain clip library and exit")
@@ -41,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--analyze", metavar="FILE", help="print tempo, key, onsets and loudness for a file")
     g.add_argument("--chop", metavar="FILE", help="slice a file and write the slices to --out")
     g.add_argument("--mode", default="hybrid", choices=["transient", "hybrid", "grid", "equal", "silence"], help="slicing mode")
-    g.add_argument("--slices", type=int, default=24, help="slice count for --mode equal, pad count for --render")
+    g.add_argument("--slices", type=int, default=16, help="slice count for --mode equal, pad count for --render")
     g.add_argument("--sensitivity", type=float, default=0.5, help="transient sensitivity 0..1")
     g.add_argument("--render", metavar="FILE", help="autonomous pipeline: analyse, chop, build a kit, write patterns, render to --out (or --demo)")
     g.add_argument("--prompt", help="plain-English instruction for --render, e.g. 'chop into 12 pieces, reverse a few, two 4-bar patterns'")
@@ -152,7 +152,7 @@ def cmd_render(args) -> int:
                 a.analysis["key"] = hint["key"]
         pr.bpm = args.bpm or (a.analysis["bpm"] or 92.0)
         pr.swing = args.swing
-        rep = creative.generate_kit(pr, a, creative.KitParams(pads=min(args.slices, 24), mode=args.mode, sensitivity=args.sensitivity,
+        rep = creative.generate_kit(pr, a, creative.KitParams(pads=min(args.slices, 16), mode=args.mode, sensitivity=args.sensitivity,
                                                               experimental=args.experimental, seed=seed))
         pt = creative.generate_pattern(pr, 0, args.bars, args.style, 0.5, 0.7, args.swing, seed)
         pr.patterns[pt.name] = pt
@@ -305,7 +305,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.samples:
         from . import samples
 
-        print(samples.describe())
+        print(samples.describe(None if args.samples is True else args.samples))
         return 0
     if args.list_clips:
         from . import clips
