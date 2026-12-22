@@ -52,7 +52,7 @@ def session(steps, args, cols=200, rows=52, theme_env=None, shots_dir="/tmp/shot
                 except OSError: return
                 if not dd: return
                 stream.feed(dd)
-    pump(3.5)
+    pump(8.0)     # cold start: imports and the demo load take several seconds
     for k in pre:
         os.write(fd, k if isinstance(k, bytes) else k.encode())
         pump(0.5)
@@ -70,20 +70,24 @@ def session(steps, args, cols=200, rows=52, theme_env=None, shots_dir="/tmp/shot
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "images")
     base = ["--no-output", "--no-midi"]
-    session([("screenshot-perform", b" ", 2.5)], base + ["--demo", "funk-break-102"], shots_dir=out)
-    session([("screenshot-mixer", "", 2.0)], base + ["--demo", "funk-break-102"], shots_dir=out, pre=[
-        b" ", ":padbus 2\r", b"\x1b[C" , ":fx bus1 add compressor threshold_db=-24\r", ":fx bus2 add chorus\r", ":fx bus2 sidechain 1\r", ":fx master add eq high_db=-2\r",
-        b"\x1bOS", b"\x1bOA\x1bOA\x1bOA", b"\x1bOC" * 9, b"\x1bOB\x1bOB\x1bOB\x1bOB\x1bOB\x1bOB", b"\x1bOC" * 3, b"\x1bOB" * 8, b"m"])
-    session([("screenshot-sequence", "", 1.5)], base + ["--demo", "funk-break-102"], shots_dir=out, pre=[b" ", b"\x1bOR", b"\x1bOB" * 6, b"\x1bOC" * 3, b"iiup"])
-    session([("screenshot-edit", "", 1.5)], base + ["--demo", "bach-prelude-c"], shots_dir=out, pre=[b" ", b"\x1bOQ", b"\x1bOC" * 20, b"mhl"])
-    session([("screenshot-create", "", 1.5)], base + ["--demo", "lofi-keys-78"], shots_dir=out, pre=[b" ", b"\x1bOT", b"\x1bOB\x1bOB\x1bOB\x1bOC\x1bOC", ":prompt chop into 16 pieces, reverse a few, make it lo-fi\r"])
-    session([("screenshot-library", "", 1.5)], base + ["--demo", "funk-break-102"], shots_dir=out, pre=[b" ", ":view 6\r", b"\x1bOB" * 11])
-    session([("screenshot-menu", "", 1.2)], base + ["--demo", "boombap-90"], shots_dir=out, pre=[b" ", b"\x1b", b"\x1bOB" * 6, b"\r"])
+    demo = base + ["--demo", "funk-break-102"]
+    session([("screenshot-perform", b"", 2.5)], demo, shots_dir=out, pre=[":insert add delay\r", ":eq 2 1200 6\r", ":eq 4 9000 -4\r", b" "])
+    session([("screenshot-mixer", "", 2.0)], demo, shots_dir=out, pre=[
+        b" ", ":padbus 2\r", ":fx bus1 add compressor threshold_db=-24\r", ":fx bus2 add chorus\r", ":fx bus2 sidechain 1\r", ":fx master add eq high_db=-2\r",
+        ":view mix\r", b"\x1b[C" * 5, b"\x1b[A" * 3, b"\x1b[C" * 4, b"\x1b[B" * 6, b"\x1b[C" * 3, b"\x1b[B" * 8, b"m"])
+    session([("screenshot-tweak", "", 2.0)], demo, shots_dir=out, pre=[":insert add reverb\r", ":eq 2 1200 6\r", ":view tweak\r", b"\x1b[C" * 2, b"\x1b[A" * 6, b"\x1b[C" * 3, b"\x1b[B" * 4, b" "])
+    session([("screenshot-sequence", "", 1.5)], demo, shots_dir=out, pre=[b" ", ":view seq\r", b"\x1b[B" * 6, b"\x1b[C" * 3])
+    session([("screenshot-edit", "", 1.5)], base + ["--demo", "bach-prelude-c"], shots_dir=out, pre=[b" ", ":view edit\r", b"\x1b[C" * 20])
+    session([("screenshot-create", "", 1.5)], base + ["--demo", "lofi-keys-78"], shots_dir=out, pre=[b" ", ":view create\r", ":prompt chop into 16 pieces, reverse a few, make it lo-fi\r"])
+    session([("screenshot-library", "", 1.5)], demo, shots_dir=out, pre=[b" ", ":view browse\r", b"\x1b[B" * 11])
+    session([("screenshot-menu", "", 1.2)], base + ["--demo", "boombap-90"], shots_dir=out, pre=[b" ", b"\x1b", b"\x1b[B" * 6, b"\r"])
+    session([("screenshot-browser", "", 1.2)], demo, shots_dir=out, pre=[":open %s\r" % os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sampire", "samples", "loops"), b"\x1b[B" * 2])
+    session([("screenshot-machine", "", 2.0)], demo, shots_dir=out, pre=[":machine sp1200\r", b" "])
     themes = ["sampire", "nord", "gruvbox", "tokyonight", "dracula", "sp404"]
     from PIL import Image
     tiles = []
     for t in themes:
-        session([("theme-" + t, "", 1.2)], base + ["--demo", "boombap-90"], shots_dir=out, pre=[b" ", ":theme %s\r" % t])
+        session([("theme-" + t, "", 1.2)], demo, shots_dir=out, pre=[b" ", ":theme %s\r" % t])
         tiles.append(Image.open(os.path.join(out, "theme-%s.png" % t)))
     w, h = tiles[0].size
     sheet = Image.new("RGB", (w * 2 // 2 * 1, h * 3 // 2 * 1), (0, 0, 0))
