@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SAMPire - the sampler that bites back</title>
+  <meta name="description" content="A terminal sampler, chopper and drum machine with 16 beveled pads, a mixing console, live knobs, insert FX and EQ, drum machine presets, 1,300+ free sounds and a creative engine that digs for you.">
+  <meta property="og:title" content="SAMPire - the sampler that bites back">
+  <meta property="og:description" content="Terminal sampler, chopper and drum machine. 16 pads, a console, live knobs, drum machine presets, 1,300+ free sounds.">
+  <meta property="og:image" content="https://fourzerosix.github.io/SAMPire/assets/images/sampire-header.jpg">
+  <meta name="theme-color" content="#08080a">
+  <link rel="icon" href="assets/images/sampire-vampire-bat.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+@NAV@
+
+<header class="hero">
+  <div class="drips" aria-hidden="true"></div>
+  <span class="badge">v@VERSION@</span>
+  <h1 class="sr-only">SAMPire</h1>
+  <div><img class="wordmark" src="assets/images/03_white_sampire_wordmark.png" alt="SAMPire" title="click me"></div>
+  <p class="tag">The sampler that bites back</p>
+  <p class="sub">Load a sound. Chop it. Drop the chops on pads. Play them, sequence them, mix them on a console and record what comes out.
+     All in a terminal, over SSH, with no GUI, no GPU and no cloud. Then let the creative engine do some digging for you.</p>
+  <div class="cta">
+    <a class="primary" href="#install">Install</a>
+    <a href="#machine">Play the demo</a>
+    <a href="docs.html">Read the docs</a>
+    <a href="https://github.com/fourzerosix/SAMPire">Source</a>
+  </div>
+  <canvas id="wave" aria-hidden="true"></canvas>
+</header>
+
+<main class="wrap">
+
+<div class="stats rv">
+  <div class="stat"><b data-to="@SOUNDS@">0</b><span>free sounds onboard</span></div>
+  <div class="stat"><b data-to="@MACHINES@">0</b><span>drum machine kits</span></div>
+  <div class="stat"><b data-to="16">0</b><span>beveled pads</span></div>
+  <div class="stat"><b data-to="8">0</b><span>rooms</span></div>
+  <div class="stat"><b data-to="@THEMECOUNT@">0</b><span>color themes</span></div>
+  <div class="stat"><b data-to="@CHECKS@">0</b><span>built-in checks</span></div>
+</div>
+
+<h2 id="machine" class="rv">Try it <em>right here</em></h2>
+<p class="lead rv">A tiny browser cousin of SAMPire, synthesized live with Web Audio, no samples downloaded. Hit the pads (keys <span class="kbd">1234 qwer asdf zxcv</span>),
+   press <span class="kbd">Space</span> to play the beat, flip the kit, switch on the metronome, arm REC with a count-in and download what you played. As in the real thing, the metronome never reaches the recording.</p>
+<div class="rack rv" aria-label="Playable SAMPire drum machine">
+  <div class="top">
+    <button class="t" id="play">Play</button>
+    <span class="lcd" id="lcd">READY</span>
+    <label>Kit <select id="kit"><option value="tr808">TR-808</option><option value="tr909">TR-909</option><option value="tr606">TR-606</option><option value="linn">LinnDrum</option><option value="sp1200">SP-1200 (12-bit grit)</option><option value="sp404">SP-404 (lo-fi)</option></select></label>
+    <label>BPM <input id="bpm" type="range" min="50" max="180" value="96"><span class="bpmv" id="bpmv">96</span></label>
+    <button class="t" id="tap">Tap</button>
+    <label>Swing <input id="swing" type="range" min="0" max="45" value="0"></label>
+    <button class="t" id="metro">Metronome</button>
+    <button class="t rec" id="rec">REC</button>
+    <label><input type="checkbox" id="cnt" checked> count-in</label>
+    <a id="dl" hidden class="t">download</a>
+  </div>
+  <div class="padgrid" id="padgrid"></div>
+  <div class="seq" id="seq"></div>
+  <p class="hint">Click steps to program the pattern. In SAMPire itself this is the Perform room (F1) and the Sequence room (F3), with 16 steps per row, swing, per-step velocity and pattern chains.</p>
+</div>
+
+<h2 class="rv">What you <em>get</em></h2>
+<div class="grid">
+  <div class="card rv"><h3>16 beveled pads, in every room</h3><p>Solid, colored, stretched to fill the space, with a lit top-left edge and a shaded bottom-right edge like real rubber pads. Play them from any room, not just Perform.</p></div>
+  <div class="card rv"><h3>Chop anything</h3><p>Transient, grid, equal, silence and manual slicing, zero-crossing snaps, time stretch, pitch shift, reverse, stutter, bitcrush. Drop a file on the window or press <span class="kbd">^O</span> for the file browser.</p></div>
+  <div class="card rv"><h3>Live knobs (F5 Tweak)</h3><p>Braille dials for gain, pan, pitch, ADSR, filter, LFO, drive, bit crush, sends and mode. Turn one and the pad replays so you hear every change. Sounding voices follow the knobs live.</p></div>
+  <div class="card rv"><h3>DAW-style insert FX and EQ</h3><p>Up to four inserts per pad with a wet percentage each, plus a four-band parametric EQ with a live response curve you can drag with the mouse. Reuses DanEQ's filters.</p></div>
+  <div class="card rv"><h3>Drum machine presets</h3><p>Nine synthesized machines (909, 606, LinnDrum, DMX, MPC60, SP-1200, SP-404, SDS-V, DR-110) plus real TR-808 and vintage machine samples, each with swing, tempo, theme and master chain.</p></div>
+  <div class="card rv"><h3>A real console</h3><p>Channel strips for every pad, four buses with sidechain, two sends, master with limiter. Wide console-taper faders, meters, pan, mute and solo.</p></div>
+  <div class="card rv"><h3>Metronome, count-in, tap tempo</h3><p><span class="kbd">^K</span> click, <span class="kbd">^A</span> count-in (1 or 2 bars before recording), <span class="kbd">^D</span> tap tempo, clickable BPM in every room. The click is never in your recording.</p></div>
+  <div class="card rv"><h3>A creative engine</h3><p>Describe a kit in words, or let it dig: it chops, tags, picks hits, chains edits, builds patterns and learns what you keep and reject.</p></div>
+  <div class="card rv"><h3>Record everything</h3><p>Master recorder, skip-back buffer that remembers the last minutes, resample to a pad, stems and MIDI export, bit-exact and block-size independent.</p></div>
+  <div class="card rv"><h3>1,300+ free sounds</h3><p>TR-808 samples, vintage drum machines, Kenney and OpenGameArt effects, a sound effects kit, funk breaks, lo-fi loops, public-domain songs and voices. Hear any of them with <span class="kbd">Tab</span> in the Esc menu.</p></div>
+  <div class="card rv"><h3>Looks like DanEQ's louder cousin</h3><p>Boxed, resizable panels, a btop-style Esc menu, 35 themes, braille waveforms. Runs over SSH and ThinLinc on Linux and macOS.</p></div>
+  <div class="card rv"><h3>Tested</h3><p>@CHECKS@ built-in checks (<code>sampire --selftest</code>) and a pytest suite: timing is sample-accurate, renders are bit-identical across block sizes, the metronome is proven absent from recordings.</p></div>
+</div>
+
+<h2 class="rv">A tour of the <em>rooms</em></h2>
+<div class="rv" id="tour">
+  <div class="tabs">
+    <button class="on" data-t="r1">Perform</button><button data-t="r2">Edit</button><button data-t="r3">Sequence</button><button data-t="r4">Mixer</button>
+    <button data-t="r5">Tweak</button><button data-t="r6">Create</button><button data-t="r7">Library</button><button data-t="r8">Esc menu</button><button data-t="r9">File browser</button><button data-t="r10">Drum machine</button>
+  </div>
+  <div class="pane on shot" id="r1"><img loading="lazy" src="assets/images/screenshot-perform.png" alt="Perform room: 16 beveled pads, waveform, insert FX and EQ, step sequencer"><p><b>F1 Perform.</b> Sixteen pads, the waveform of the current sound, a small insert FX rack with a live EQ curve, and the step sequencer underneath.</p></div>
+  <div class="pane shot" id="r2"><img loading="lazy" src="assets/images/screenshot-edit.png" alt="Edit room"><p><b>F2 Edit.</b> Waveform with markers, chop preview, analysis (tempo, key, hit class) and slicing modes.</p></div>
+  <div class="pane shot" id="r3"><img loading="lazy" src="assets/images/screenshot-sequence.png" alt="Sequence room"><p><b>F3 Sequence.</b> A full-width step grid with velocity lane, patterns, song chains and a step inspector.</p></div>
+  <div class="pane shot" id="r4"><img loading="lazy" src="assets/images/screenshot-mixer.png" alt="Mixer console"><p><b>F4 Mixer.</b> Sixteen pad strips, four buses, two sends and the master, with faders wide enough to grab.</p></div>
+  <div class="pane shot" id="r5"><img loading="lazy" src="assets/images/screenshot-tweak.png" alt="Tweak room with knobs"><p><b>F5 Tweak.</b> Knobs for the selected pad, the insert chain and a parametric EQ. Turn a knob and hear it.</p></div>
+  <div class="pane shot" id="r6"><img loading="lazy" src="assets/images/screenshot-create.png" alt="Create room"><p><b>F6 Create.</b> The generator, kit preview and taste model of the creative engine.</p></div>
+  <div class="pane shot" id="r7"><img loading="lazy" src="assets/images/screenshot-library.png" alt="Library room"><p><b>F7 Library.</b> Search by name, tag, tempo, key or by sound similarity.</p></div>
+  <div class="pane shot" id="r8"><img loading="lazy" src="assets/images/screenshot-menu.png" alt="Esc menu with Samples submenu"><p><b>Esc.</b> The btop-style menu: samples by category, drum machines, sound packs, themes, layout, export.</p></div>
+  <div class="pane shot" id="r9"><img loading="lazy" src="assets/images/screenshot-browser.png" alt="File browser"><p><b>^O.</b> The file browser: places, filter-as-you-type, preview with Tab, zip packs.</p></div>
+  <div class="pane shot" id="r10"><img loading="lazy" src="assets/images/screenshot-machine.png" alt="SP-1200 preset"><p><b>:machine sp1200.</b> Sixteen sounds, 12% swing, eight voices, a 12-bit master chain and the gruvbox theme, in one command.</p></div>
+</div>
+
+<h2 class="rv">Drum <em>machines</em></h2>
+<p class="lead rv">Pick a machine from <span class="kbd">Esc</span> then Drum machines, or type <code>:machine sp1200</code>. SAMPire fills the 16 pads in the classic order, then sets the swing, tempo, theme and master chain to match.</p>
+<div class="machines rv">@MACHINELIST@</div>
+
+<h2 class="rv">Sound <em>packs</em></h2>
+<p class="lead rv">Everything bundled is CC0, public domain, or something whose license allows redistribution, and every sound carries its source in the library. The full list with credits is in <a href="sound-packs.html">Sound packs and licenses</a>.</p>
+<div class="grid rv">@PACKLIST@</div>
+
+<h2 class="rv">Skins: <em>@THEMECOUNT@ themes</em></h2>
+<p class="lead rv">These are SAMPire's actual theme tables. Click one to repaint this page; in the terminal use <span class="kbd">Esc</span> then Theme or <span class="kbd">^L</span>. (Try the Konami code.)</p>
+<div class="themes rv" id="themes"></div>
+
+<h2 class="rv">Keys <em>worth knowing</em></h2>
+<div class="grid rv">
+  <div class="card"><h3>Pads and play</h3><p><span class="kbd">1234 qwer asdf zxcv</span> play pads 1 to 16 in every room. <span class="kbd">Space</span> play and stop. <span class="kbd">Tab</span> cycles pads, steps and EQ in Perform.</p></div>
+  <div class="card"><h3>Rooms</h3><p><span class="kbd">F1</span> Perform, <span class="kbd">F2</span> Edit, <span class="kbd">F3</span> Sequence, <span class="kbd">F4</span> Mixer, <span class="kbd">F5</span> Tweak, <span class="kbd">F6</span> Create, <span class="kbd">F7</span> Library, <span class="kbd">F8</span> Diagnostics.</p></div>
+  <div class="card"><h3>Tempo and click</h3><p><span class="kbd">^K</span> metronome, <span class="kbd">^A</span> count-in off, 1 bar, 2 bars, <span class="kbd">^D</span> tap tempo, <span class="kbd">+</span> <span class="kbd">-</span> nudge BPM, click or wheel the BPM in the header, or type <code>:bpm 96</code>.</p></div>
+  <div class="card"><h3>Files and sounds</h3><p><span class="kbd">^O</span> file browser, drop a file on the window, <span class="kbd">Esc</span> Samples for the onboard collection, <code>:machine tr909</code> for a drum machine kit.</p></div>
+  <div class="card"><h3>Record</h3><p><span class="kbd">^T</span> master recorder (with the count-in if set), <span class="kbd">^R</span> resample the master onto a pad, the skip-back buffer always listens.</p></div>
+  <div class="card"><h3>Command line</h3><p><code>:</code> opens the command prompt. <code>:help</code> lists commands. <code>?</code> shows the key help for the current room.</p></div>
+</div>
+
+<h2 id="install" class="rv">Install</h2>
+<div class="rv">
+  <div class="tabs">
+    <button class="on" data-t="i1">pipx / pip</button><button data-t="i2">From source</button><button data-t="i3">Docker</button><button data-t="i4">Headless</button>
+  </div>
+  <div class="pane on" id="i1"><pre class="cp"><code>pipx install "sampire[all]"
+sampire --selftest
+sampire --demo          # then press Space and hit q w e r t y</code></pre></div>
+  <div class="pane" id="i2"><pre class="cp"><code>git clone https://github.com/fourzerosix/SAMPire.git &amp;&amp; cd SAMPire
+scripts/install.sh
+sampire --demo</code></pre></div>
+  <div class="pane" id="i3"><pre class="cp"><code>docker run -it --rm fourzerosix/sampire                 # built-in demo, silent
+docker run -it --rm ghcr.io/fourzerosix/sampire --demo    # from GitHub's registry</code></pre></div>
+  <div class="pane" id="i4"><pre class="cp"><code>sampire --demo --render - --out beat.wav --stems --seed 3     # no terminal, no sound card
+sampire --samples drum-machines                                # list what is onboard</code></pre></div>
+</div>
+
+<h2 class="rv">The <em>art</em></h2>
+<p class="lead rv">Logos, banners and scenes for the project, plus screenshots. Click for the full size. Filter by kind below.</p>
+<div class="filters rv"><button class="on" data-f="all">All</button><button data-f="brand">Brand and logos</button><button data-f="scene">Scenes</button><button data-f="shot">Screenshots</button></div>
+<div class="gallery rv">
+@GALLERY@
+</div>
+
+<h2 class="rv">Questions</h2>
+<div class="rv">
+  <details><summary>Does it make sound over SSH or ThinLinc?</summary><p>Audio plays on the machine where SAMPire runs. Over SSH you can render and export headlessly, or use PulseAudio forwarding. Under ThinLinc, audio follows the session's PulseAudio. MIDI that cannot open turns itself off with a plain-language reason.</p></details>
+  <details><summary>Why did my 24-pad project change?</summary><p>0.4 returns to 16 pads per bank. Older projects migrate automatically and a note in the log says how many pads and hits no longer fit.</p></details>
+  <details><summary>Where does the WydeEyed Records album go?</summary><p>Put the Bandcamp download into <code>sampire/samples/wydeeyed-records/</code> (the folder's README explains how). It then shows under Esc, Samples, WydeEyed Records, in the Library and in <code>sampire --samples</code>.</p></details>
+  <details><summary>Is the metronome really never recorded?</summary><p>Really. The click is added to the speaker output after the recorders have read the mix. A selftest renders both ways and compares the recordings bit for bit.</p></details>
+  <details><summary>What is the license?</summary><p>SAMPire is GPL-3.0. Bundled sounds keep their own licenses, listed per pack in the docs.</p></details>
+</div>
+
+</main>
+
+<div id="lb" role="dialog" aria-label="Image viewer"><button type="button">close</button><img alt=""><div class="cap"></div></div>
+
+<footer>
+  <img src="assets/images/04_round_sampler_emblem.png" alt=""><br>
+  SAMPire @VERSION@ &middot; GPL-3.0 &middot; by <a href="https://github.com/fourzerosix">fourzerosix</a> &middot; sibling of <a href="https://github.com/fourzerosix/DanEQ">DanEQ</a> &middot;
+  <a href="https://wydeeyedrecords.bandcamp.com/">WydeEyed Records</a>
+</footer>
+<script>window.SAMPIRE_THEMES = @THEMES@;</script>
+<script src="app.js"></script>
+</body>
+</html>
