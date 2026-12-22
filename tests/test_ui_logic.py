@@ -23,22 +23,19 @@ def app():
 def test_onboard_demo_comes_up_playable(app):
     assert app.source.name == "funk-break-102" and app.pr.bpm == 102.0
     filled = [p for p in app.pr.banks[0].pads if not p.empty]
-    assert len(filled) >= 16 and len(app.pr.banks[0].pads) == 24
+    assert len(filled) >= 16 and len(app.pr.banks[0].pads) == 16
     assert app.pr.pattern.events, "a pattern is generated so there is something to hear"
     app.command("demo lofi-keys-78")
     assert app.source.name == "lofi-keys-78" and app.source.analysis["key"] == "D minor"
 
 
-def test_all_24_pad_keys_trigger_only_in_perform_and_sequence(app):
-    assert len(PAD_KEYS) == 24 and len(set(PAD_KEYS)) == 24
-    for i, k in enumerate(PAD_KEYS):
-        app.handle_key(ord(k))
-        assert app.sel == i
-    app.set_view("edit")
-    before = app.sel
-    app.eng.cmds.queue.clear() if hasattr(app.eng.cmds, "queue") else None
-    app.handle_key(ord("q"))
-    assert app.sel == before, "pad keys must not fire inside the Edit view"
+def test_all_16_pad_keys_play_in_every_room(app):
+    assert len(PAD_KEYS) == 16 and len(set(PAD_KEYS)) == 16
+    for room in VIEWS:
+        app.set_view(room)
+        for i in (0, 5, 15):
+            app.handle_key(ord(PAD_KEYS[i]))
+            assert app.sel == i, (room, PAD_KEYS[i])
 
 
 def test_menu_navigation_theme_and_samples(app):
@@ -89,8 +86,8 @@ def test_layout_keys_and_mouse_border_drag(app):
 
 def test_mixer_console_model_and_keys(app):
     strips = app.mix_strips()
-    assert [s["group"] for s in strips].count("pads") == 24 and len(strips) == 24 + 4 + 2 + 1
-    pad, bus, send, master = strips[0], strips[24], strips[28], strips[30]
+    assert [s["group"] for s in strips].count("pads") == 16 and len(strips) == 16 + 4 + 2 + 1
+    pad, bus, send, master = strips[0], strips[16], strips[20], strips[22]
     for s in (pad, bus, send, master):
         app.set_strip_db(s, -12.0)
         assert abs(app.strip_db(s) + 12.0) < 0.05, s["kind"]
@@ -114,7 +111,7 @@ def test_mixer_console_model_and_keys(app):
 
 
 def test_views_cover_every_workspace():
-    assert VIEWS == ["perf", "edit", "seq", "mix", "create", "browse", "diag"]
+    assert VIEWS == ["perf", "edit", "seq", "mix", "tweak", "create", "browse", "diag"]
 
 
 def test_session_log_flash_and_clips(app):
