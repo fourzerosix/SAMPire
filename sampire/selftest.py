@@ -609,7 +609,7 @@ def t_midi() -> str:
 def t_providers_taste() -> str:
     bad = providers.validate_plan({"kit": {"pads": 999, "mode": "rm -rf", "ops": ["reverse", "os.system"], "evil": 1},
                                    "pattern": {"count": 99, "style": "x"}, "bpm": 1e9, "path": "/etc/passwd"})
-    assert bad["kit"] == {"pads": 24, "ops": ["reverse"]} and bad["bpm"] == 300.0 and "path" not in bad and bad["pattern"]["count"] == 8
+    assert bad["kit"] == {"pads": 16, "ops": ["reverse"]} and bad["bpm"] == 300.0 and "path" not in bad and bad["pattern"]["count"] == 8
     with tempfile.TemporaryDirectory() as d:
         script = os.path.join(d, "p.py")
         with open(script, "w") as fh:
@@ -759,49 +759,63 @@ def t_onboard_samples() -> str:
     from . import samples
 
     es = samples.manifest()
-    assert len(es) >= 30, "only %d onboard samples" % len(es)
+    originals = [e for e in es if e["kind"] in ("loop", "song", "voice", "texture", "oneshot") and not e.get("pack")]
+    assert len(originals) >= 30, "only %d SAMPire originals" % len(originals)
+    assert len(es) >= 1000, "only %d sounds with the packs" % len(es)
     total = 0
     for e in es:
         f = samples.samples_dir() / e["file"]
         assert f.exists(), "missing %s" % e["file"]
         total += f.stat().st_size
-        assert e["license"] == "CC0-1.0" and e["about"], e["name"]
+        assert e.get("license") and e.get("about"), e["name"]
+    for e in originals:
+        assert e["license"] == "CC0-1.0", e["name"]
         if e["kind"] == "loop" and e["name"] not in ("texture-vinyl", "texture-rain"):
             assert e["bpm"] > 0 or e["name"] in ("funk-break-102",), e["name"]
-    assert total < 40e6, "sample set is %.0f MB" % (total / 1e6)
+    assert total < 80e6, "sample set is %.0f MB" % (total / 1e6)
     for name in (samples.DEFAULT, "lofi-keys-78", "bach-prelude-c", "voice-phrases", "kick-808"):
         a = assetmod.load_audio(str(samples.samples_dir() / samples.find(name)["file"]))
         assert a.sr == SR and a.frames > SR // 20 and dsp.peak(a.data) > 0.2 and np.isfinite(a.data).all(), name
+    ms = samples.machines()
+    assert len(ms) >= 15 and all(len(v) >= 8 for k, v in ms.items() if k.startswith("TR-909")), sorted(ms)
+    assert len(samples.packs()) >= 5 and all(p.get("license") and p.get("source") for p in samples.packs())
+    assert samples.pretty("wydeeyed-records") == "WydeEyed Records"
     with tempfile.TemporaryDirectory() as d:
         lib = library.Library(os.path.join(d, "l.db"))
         n = samples.register_in_library(lib)
-        assert n == len(es) and lib.count() == len(es)
+        assert n >= len(es) and lib.count() >= len(es), (n, lib.count())
         kicks = lib.find("tag:kick tag:onboard")
         assert any(r.name == "kick-808" for r in kicks), [r.name for r in kicks]
         lo = lib.find("lofi")[0]
         assert lo.bpm == 78 and lo.key == "D minor", (lo.bpm, lo.key)
         assert "public-domain" in lib.find("bach")[0].tags
         lib.close()
-    return "%d files (%.1f MB), all CC0, metadata and library tags correct" % (len(es), total / 1e6)
+    return "%d sounds (%.1f MB): %d originals, %d machines, %d packs; licenses and library tags correct" % (
+        len(es), total / 1e6, len(originals), len(ms), len(samples.packs()))
 
 
-def t_pads_24() -> str:
+def t_pads_16() -> str:
     from .config import PADS_PER_BANK
-    from .pad import Pad
 
-    assert PADS_PER_BANK == 24
+    assert PADS_PER_BANK == 16
     pr = Project("m")
-    assert pr.pad(0).midi_note == 36 and pr.pad(23).midi_note == 59 and pr.pad(24).midi_note == 60 and pr.pad(95).midi_note == -1
+    assert pr.pad(0).midi_note == 36 and pr.pad(15).midi_note == 51 and pr.pad(16).midi_note == 52
+    # a 24-pad project (0.3) loads into 16 pads: pads 16..23 are dropped with a note, hits on them go too
     m = pr._model()
-    m["pads_per_bank"] = 16
+    m["pads_per_bank"] = 24
     for b in m["banks"]:
-        b["pads"] = b["pads"][:16]
-    m["banks"][1]["pads"][3]["index"] = 19
-    m["banks"][1]["pads"][3]["name"] = "old"
-    m["patterns"]["P1"]["events"] = [{"tick": 0, "pad": 19, "vel": 1.0}]
+        b["pads"] = b["pads"] + [dict(b["pads"][0], index=0) for _ in range(8)]
+    for bi, b in enumerate(m["banks"]):
+        for j, pd in enumerate(b["pads"]):
+            pd["index"] = bi * 24 + j
+    m["banks"][1]["pads"][3]["name"] = "keep"
+    m["patterns"]["P1"]["events"] = [{"tick": 0, "pad": 24 + 3, "vel": 1.0}, {"tick": 10, "pad": 24 + 20, "vel": 1.0}]
     q = Project("q")
     q._apply(m)
-    assert q.banks[1].pads[3].index == 27 and q.banks[1].pads[3].name == "old" and q.patterns["P1"].events[0].pad == 27, "migration"
+    assert all(len(b.pads) == 16 for b in q.banks)
+    assert q.banks[1].pads[3].index == 16 + 3 and q.banks[1].pads[3].name == "keep", "migration"
+    assert [e.pad for e in q.patterns["P1"].events] == [19], [e.pad for e in q.patterns["P1"].events]
+    assert q.migration_note, "no migration note"
     pr = _tone_project(3)
     pr.pad(1).mute = True
     e = Engine(pr)
@@ -816,7 +830,114 @@ def t_pads_24() -> str:
     e.render(0.05)
     assert {v.pad for v in e.voices} == {2}, "solo"
     assert float(e.pad_level[2]) > 0.0, "pad meter"
-    return "24 pads per bank, MIDI notes 36..59 for bank A, 16-pad projects migrate, mute, solo and pad meters work"
+    return "16 pads per bank, MIDI notes 36..51 for bank A, 24-pad projects migrate with a note, mute, solo and pad meters work"
+
+
+def t_metronome_countin() -> str:
+    pr = _project_with_kit()
+    pr.render_all()
+    outs = {}
+    recs = {}
+    for metro in (False, True):
+        e = Engine(pr)
+        e.set_metronome(metro)
+        e.play()
+        e.start_master_recording()
+        outs[metro] = e.render(2.0)
+        recs[metro] = e.stop_master_recording()
+    assert np.array_equal(recs[False], recs[True]), "the metronome leaked into the recording"
+    assert np.array_equal(recs[False], outs[False]), "recorder is not the mix"
+    assert not np.array_equal(outs[False], outs[True]) and float(np.abs(outs[True] - recs[True]).max()) > 0.05, "click is not audible"
+    e = Engine(pr)
+    e.set_bpm(120.0)
+    e.set_metronome(True)
+    e.count_in(4, play=True, record=True)
+    y = e.render(0.25)                                   # applies the command; the first of four clicks sounds
+    assert float(np.abs(y).max()) > 0.05 and not e.rec.active
+    y = e.render(1.75)                                   # up to 2.0 s: still counting, nothing recorded
+    assert not e.rec.active, "recording started during the count-in"
+    e.render(1.0)                                        # 3.0 s total: one second of music
+    take = e.stop_master_recording()
+    assert abs(len(take) - SR) <= 256, "the take should hold the music only (1.00 s), got %.3f s" % (len(take) / SR)
+    assert float(np.abs(take).max()) > 0.0, "the take is silent"
+    e2 = Engine(pr)
+    e2.count_in(2, play=True, record=True)
+    e2.render(0.1)
+    e2.stop()
+    e2.render(2.0)
+    assert not e2.playing and not e2.rec.active, "stopping during the count-in should cancel the music and the recording"
+    return "click in the output only (recordings identical with and without it, bit for bit); a 4-beat count-in at 120 BPM starts the recorder with the music (take %.2f s)" % (len(take) / SR)
+
+
+def t_inserts_peq() -> str:
+    x = demo.drum_break(92, 1)[: SR * 2]
+    e1 = fxmod.ParamEQFX(SR, b2_hz=1000.0, b2_db=9.0, b4_hz=8000.0, b4_db=-6.0)
+    r = e1.response(np.array([100.0, 1000.0, 10000.0]))
+    assert abs(r[0]) < 0.8 and abs(r[1] - 9.0) < 0.3 and r[2] < -3.0, r
+    ref = None
+    for blk in (64, 1000, 4096):
+        f = fxmod.ParamEQFX(SR, b2_hz=1000.0, b2_db=9.0, b4_hz=8000.0, b4_db=-6.0)
+        y = np.concatenate([f.wet(x[i:i + blk]) for i in range(0, len(x), blk)])
+        ref = y if ref is None else ref
+        assert float(np.abs(y - ref).max()) < 1e-4, "peq differs across block sizes (%d)" % blk
+    pr = _tone_project(2)
+    for p in pr.banks[0].pads[:2]:
+        p.mode = "one_shot"
+    pr.pad(0).inserts = [{"type": "peq", "on": True, "mix": 1.0, "b2_hz": 220.0, "b2_db": 12.0}, {"type": "delay", "on": True, "mix": 0.3}]
+    base = Engine(_tone_project(2))
+    base.trigger(0, 1.0)
+    dry = base.render(0.5)
+    e = Engine(pr)
+    e.refresh_inserts()
+    e.trigger(0, 1.0)
+    wet = e.render(0.5)
+    assert np.isfinite(wet).all() and float(np.abs(wet).max()) > float(np.abs(dry).max()) * 1.2, "the +12 dB band at the tone's pitch should be louder"
+    d = Pad.from_dict(pr.pad(0).to_dict())
+    assert [i["type"] for i in d.inserts] == ["peq", "delay"], "inserts did not round-trip"
+    e2 = Engine(pr)
+    e2.refresh_inserts()
+    e2.trigger(0, 1.0)
+    outs = []
+    for blk in (64, 777):
+        e3 = Engine(pr)
+        e3.refresh_inserts()
+        e3.trigger(0, 1.0)
+        outs.append(e3.render(0.5, block=blk))
+    assert float(np.abs(outs[0] - outs[1]).max()) < 1e-3, "inserts are not block-size independent"
+    return "4-band EQ response exact (+9.0 dB at 1 kHz), block-size independent, per-pad insert chain audible, saved and restored"
+
+
+def t_knobs_machines() -> str:
+    from . import machines, samples
+
+    pr = _tone_project(1)
+    pr.pad(0).mode = "loop"
+    e = Engine(pr)
+    e.trigger(0, 1.0)
+    quiet = e.render(0.2)
+    pr.pad(0).gain_db = -24.0                         # a knob turned while the voice is sounding
+    after = e.render(0.2)
+    assert float(np.abs(after).max()) < float(np.abs(quiet).max()) * 0.2, "a sounding voice did not follow the gain knob"
+    pr.pad(0).gain_db = 0.0
+    pr.pad(0).pitch = 12.0
+    e.render(0.1)
+    ms = samples.machines()
+    assert len(ms) >= 15
+    for title in ("TR-909 (synth)", "SP-1200 (synth)", "TR-808", "MPC60 (synth)", "LinnDrum (synth)"):
+        kit = machines.pick_kit(title)
+        assert len(kit) == 16 and len({k["name"] for k in kit}) == 16, title
+        prof = machines.profile(title)
+        assert 0.0 <= prof["swing"] <= 0.3 and prof["voices"] >= 8 and prof["theme"], title
+    from .ui.filebrowser import FileBrowser
+
+    with tempfile.TemporaryDirectory() as d:
+        assetmod.save_audio(os.path.join(d, "a.wav"), demo.tone(220.0, 0.2), SR)
+        os.mkdir(os.path.join(d, "folder"))
+        open(os.path.join(d, "notes.txt"), "w").write("x")
+        fb = FileBrowser(d)
+        names = [x.name for x in fb.entries]
+        assert "a.wav" in names and "folder/" in names and "notes.txt" not in names and fb.entries[0].is_dir
+    return "sounding voices follow live knob changes, %d machines, 16-sound kits and profiles valid, file browser lists audio and folders only" % len(ms)
 
 
 def t_quiet_midi() -> str:
@@ -890,7 +1011,10 @@ CHECKS += [
     ("optional backends", t_optional_backends),
     ("soak", t_soak),
     ("onboard samples", t_onboard_samples),
-    ("24 pads, mute, solo", t_pads_24),
+    ("16 pads, migration, mute, solo", t_pads_16),
+    ("metronome and count-in", t_metronome_countin),
+    ("insert FX and parametric EQ", t_inserts_peq),
+    ("live knobs, machines, browser", t_knobs_machines),
     ("quiet stderr, MIDI failure", t_quiet_midi),
     ("themes and clips", t_themes_clips),
 ]

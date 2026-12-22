@@ -110,7 +110,7 @@ filter, drive, bitcrush, rhythmic gate, tape stop, granular, vinyl crackle, mono
 
 | Feature | Status |
 |---|---|
-| 4 banks x **24 pads** (6 x 4); modes one-shot, gate, loop, toggle; velocity, gain, pan, pitch, fine tune, ADSR; choke groups; 32 voices | done |
+| 4 banks x **16 pads** (4 x 4); modes one-shot, gate, loop, toggle; velocity, gain, pan, pitch, fine tune, ADSR; choke groups; 32 voices | done |
 | **Realtime per-pad filter (lp/hp/bp) and LFO** (pitch, cutoff, amp, pan; sine/tri/square/saw), exact for any block size | done |
 | **Chromatic mode** (pad keys and MIDI notes play one pad at pitch) | done |
 | **Round robin / random variants** with a `:variant` command | done |
@@ -162,7 +162,7 @@ filter, drive, bitcrush, rhythmic gate, tape stop, granular, vinyl crackle, mono
 | Feature | Status |
 |---|---|
 | Project folder (JSON + SQLite + audio), 100-step undo/redo, **timestamped autosave (keeps 5), crash recovery (`:recover`)**, friendly errors for corrupt or newer projects | done |
-| **Seven workspaces**: Perform, Edit, Sequence, Mixer, Create, Library, Diagnostics (F1-F7, `^N`, `:view`) | done |
+| **Eight workspaces**: Perform, Edit, Sequence, Mixer, Tweak, Create, Library, Diagnostics (F1-F8, `^N`, `:view`) | done |
 | **MIDI framework**: default pad map (36 + index), CC defaults (7 master, 10 pan, 16-31 pad parameters), learn with global and per-project maps, program change selects bank, pitch bend, aftertouch, **hot-plug and unplug survival** | done, hardware untested |
 | **Diagnostics**: device state, CPU, voices, underruns, memory, backends, MIDI | done |
 | **Soak test** (`--soak`), headless pipeline, `--selftest` (27 checks), 39 pytest tests incl. the real curses UI in a pty | done |
@@ -201,7 +201,7 @@ Offline modules used by both the UI and the headless CLI: `asset.py` (I/O), `ana
 
 ## 6. Quality bar (what `--selftest` proves)
 
-Thirty-one checks, all headless and deterministic (sixteen core checks plus effects, buses, voice modulation, stems/loops/embeddings, library, MIDI, providers/taste, loudness and bus stems, recovery, optional backends, soak, onboard samples, 24 pads, stderr/MIDI failure handling, themes and clips): file I/O and resampling, onset F1 and timing error, tempo across
+Thirty-four checks, all headless and deterministic (sixteen core checks plus effects, buses, voice modulation, stems/loops/embeddings, library, MIDI, providers/taste, loudness and bus stems, recovery, optional backends, soak, onboard samples and packs, 16 pads and migration, metronome and count-in, insert FX and parametric EQ, live knobs and machine presets, stderr/MIDI failure handling, themes and clips): file I/O and resampling, onset F1 and timing error, tempo across
 80 to 140 BPM, pitch/key/class, slice cuts, stretch and pitch accuracy, voice stealing/choke/varispeed, sequencer
 timing identical for block sizes 32 to 4096, full-engine render identical for block 64/256/1000/4096 with effects,
 determinism per seed, bit-exact recording taps, project round trip with undo and relink, creative pipeline, exports,
@@ -231,16 +231,34 @@ See `ROADMAP.md`. First: hardware testing and bug reports from real use. Then wh
 
 | Feature | Status |
 |---|---|
-| **24 solid pads per bank**, colored by what is on them, with flash, play-position bar, mute/solo/flags | done |
+| **Pads**: 24 per bank in 0.3, **back to 16 beveled pads in 0.4** (see 4.13), colored by what is on them, with flash, play-position bar, mute/solo/flags | done |
 | **DanEQ-style boxed panels**, resizable: drag any border with the mouse, `( ) { }`, `Esc > Layout`; layout remembered | done |
 | **btop-style Esc menu** (nested, clickable): samples, clips, bank, theme, layout, generate, transport, capture, project, export, audio/MIDI | done |
 | **35 themes** (SAMPire red/black/white default, DanEQ's set, extras) with optional painted background | done |
-| **Mixer as a console**: per-pad channel strips (24), 4 buses, sends and master with pan, M/S, meters and console-taper faders; click, drag, wheel, double-click for unity | done |
+| **Mixer as a console**: per-pad channel strips (24 in 0.3, 16 since 0.4), 4 buses, sends and master with pan, M/S, meters and console-taper faders; click, drag, wheel, double-click for unity | done |
 | **Stretched sequencer and velocity lane** that fill the space, solid cells colored by velocity, click to toggle | done |
 | **Seven rooms** redrawn with boxes: Perform, Edit (ruler, markers, chop preview), Sequence, Mixer, Create (kit preview), Library (details), Diagnostics | done |
 | **Onboard audio**: 35 CC0 sounds made by code (loops, public-domain compositions, voice, textures, one-shots) with exact tempo/key and precomputed similarity embeddings | done |
 | **Public-domain recordings on demand** (DanEQ's clip library: speeches and film dialogue), cached locally | done, needs network (not testable in the sandbox) |
-| **Wydeeye Records album support**: drop the Bandcamp download into `samples/wydeeye-records/` or `--pack` the zip | done (the album itself cannot be bundled: the free download is gated behind an email address) |
+| **WydeEyed Records album support** (named Wydeeye in 0.3): drop the Bandcamp download into `samples/wydeeyed-records/` or `--pack` the zip | done (the album itself cannot be bundled: the free download is gated behind an email address) |
 | **ALSA / PortAudio / RtMidi noise kept off the screen** (stderr logged to `~/.cache/sampire/stderr.log`); MIDI fails soft with a plain-language reason and stops retrying | done; fix for the Rocky 9 ThinLinc `/dev/snd/seq` message, awaiting confirmation on that system |
 | Drag a file, folder or zip onto the terminal to load it | done |
-| Older 16-pad projects migrate to 24 automatically | done |
+| Older 16-pad projects migrate to 24 automatically | done in 0.3; superseded in 0.4 (24-pad projects now migrate down to 16 with a note) |
+
+
+## 4.13 File browser, knobs, inserts, machines and click (0.4.0)
+
+| Feature | Status |
+|---|---|
+| **File browser** (`^O`, `:open`, Esc > Open file): places, filter, preview with Tab, zip packs, remembers the folder | done |
+| **16 beveled pads**, stretched to fill, playable from every room | done |
+| **Tweak room (F5)**: braille knobs for the pad (voice, filter and LFO, grit, sends, mode), auto-replay after a change, loop preview, sounding voices follow knob changes | done |
+| **Insert FX per pad** (up to four, wet percentage each, saved with the project, tails survive knob turns) | done |
+| **Four-band parametric EQ** insert with response curve, draggable nodes, thread-safe coefficient swap (new `ParamEQFX`) | done |
+| **Metronome** (`^K`), **count-in** (`^A`) and **tap tempo** (`^D`), clickable BPM in every room; the click is added after the recorders read the mix, so it is never recorded; a count-in starts the sequencer and recorder on the same frame | done, proven by selftest |
+| **1,362 bundled sounds**: TR-808 (CC0), vintage drum machines (public domain per source), Kenney and OpenGameArt effects (CC0), SFX kit (CC0), nine synthesized machine kits (CC0); `scripts/build_packs.py` rebuilds them; `docs/SOUND_PACKS.md` has credits and a licensing note | done |
+| **Drum machine presets**: 16 sounds in classic order plus swing, tempo, voices, master chain and theme per machine | done |
+| **GitHub pipeline**: ci, PyPI trusted publishing, Docker (Docker Hub and GHCR), Pages, Dependabot, templates, `RELEASING.md` | done; needs the one-time setup in RELEASING.md |
+| **GitHub Pages site** with a playable browser drum machine, live themes, gallery, docs pages | done |
+| Project format 3 (pad inserts, drive and bit-crush fields; pad count migration) | done |
+

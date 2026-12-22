@@ -13,8 +13,9 @@ VIEW_ITEMS = [("perf", "Perform"), ("edit", "Edit"), ("seq", "Sequence"), ("mix"
 
 
 class Item:
-    def __init__(self, label: str, fn: Optional[Callable] = None, sub: Optional[Callable] = None, value: str = "", keep: bool = False, dim: bool = False):
-        self.label, self.fn, self.sub, self.value, self.keep, self.dim = label, fn, sub, value, keep, dim
+    def __init__(self, label: str, fn: Optional[Callable] = None, sub: Optional[Callable] = None, value: str = "", keep: bool = False, dim: bool = False,
+                 preview: Optional[Callable] = None):
+        self.label, self.fn, self.sub, self.value, self.keep, self.dim, self.preview = label, fn, sub, value, keep, dim, preview
 
 
 class Menu:
@@ -56,6 +57,13 @@ class Menu:
             self.stack[-1][2] = 0
         elif ch == curses.KEY_END:
             self.stack[-1][2] = len(items) - 1
+        elif ch == 9:                                   # Tab: hear the highlighted sound without loading it
+            it = items[idx]
+            if it.preview is not None:
+                try:
+                    it.preview()
+                except Exception as exc:  # noqa: BLE001
+                    self.app.say("cannot preview: %s" % exc)
         elif ch in (10, 13, curses.KEY_ENTER, curses.KEY_RIGHT, ord(" ")):
             self.activate(items[idx])
 
@@ -118,7 +126,7 @@ class Menu:
             line = (" " + label).ljust(w - 4 - len(it.value) - 3) + it.value + arrow
             attr = (k.fill(k.accent_idx, 16) | curses.A_BOLD) if sel else (k.dim if it.dim else k.text)
             c.put(y + 2 + r, x + 2, short(line, w - 4).ljust(w - 4), attr)
-        c.put(y + h - 1, x + 3, "↑↓ move   Enter select   Esc back", k.dim) if w > 40 else None
+        c.put(y + h - 1, x + 3, "↑↓ move   Enter select   Tab hear it   Esc back", k.dim) if w > 48 else None
 
     # ------------------------------------------------------------------ menu contents
     def root(self) -> List[Item]:
@@ -127,12 +135,14 @@ class Menu:
             Item("Resume"),
             Item("View", sub=self.views, value=a.view),
             Item("Samples", sub=self.samples_menu),
+            Item("Drum machines", sub=self.machines_menu),
             Item("Public domain clips", sub=self.clips_menu),
-            Item("Open file...", fn=lambda: a.begin_command("open ")),
+            Item("Open file...", fn=a.open_browser),
             Item("Bank", sub=self.banks, value=a.pr.banks[a.bank].name),
             Item("Theme", sub=self.themes, value=a.theme),
             Item("Theme background", fn=lambda: a.set_bg(not a.use_bg), value="true" if a.use_bg else "false", keep=True),
             Item("Layout", sub=self.layout),
+            Item("Insert FX on this pad", sub=self.inserts),
             Item("Generate", sub=self.generate),
             Item("Transport", sub=self.transport),
             Item("Capture", sub=self.capture),
@@ -174,7 +184,10 @@ class Menu:
                 Item("Tempo -1", fn=lambda: a.command("bpm %.1f" % (a.pr.bpm - 1)), keep=True),
                 Item("Swing +2%", fn=lambda: a.command("swing %d" % min(a.pr.swing * 100 + 2, 50)), value="%d%%" % round(a.pr.swing * 100), keep=True),
                 Item("Swing -2%", fn=lambda: a.command("swing %d" % max(a.pr.swing * 100 - 2, 0)), keep=True),
-                Item("Record pad hits into the pattern", fn=lambda: setattr(a.eng, "rec_arm", not a.eng.rec_arm), value="on" if a.eng.rec_arm else "off", keep=True)]
+                Item("Record pad hits into the pattern", fn=lambda: setattr(a.eng, "rec_arm", not a.eng.rec_arm), value="on" if a.eng.rec_arm else "off", keep=True),
+                Item("Metronome (^K)", fn=a.toggle_metronome, value="on" if a.eng.metronome else "off", keep=True),
+                Item("Count-in before recording (^A)", fn=a.cycle_count_in, value="off" if not a.count_in_bars else "%d bar" % a.count_in_bars, keep=True),
+                Item("Tap tempo (^D)", fn=a.tap_tempo, keep=True)]
 
     def capture(self) -> List[Item]:
         a = self.app
@@ -200,20 +213,49 @@ class Menu:
                 Item("Input monitoring", fn=lambda: a.command("monitor %s" % ("off" if a.eng.monitor_input else "on")), value="on" if a.eng.monitor_input else "off", keep=True),
                 Item("Diagnostics view", fn=lambda: a.set_view("diag"))]
 
+    def inserts(self) -> List[Item]:
+        a = self.app
+        return a.insert_menu_items() + [Item("Remove the selected insert", fn=a.remove_insert, keep=True)]
+
+    def _sample_items(self, es: List[dict]) -> List[Item]:
+        a = self.app
+        return [Item(e["name"], fn=lambda e=e: a.load_onboard(e["name"]), preview=lambda e=e: a.preview_onboard(e["name"]),
+                     value=("%d bpm" % e["bpm"]) if e.get("bpm") else ("%.1fs" % e["seconds"] if e.get("seconds") else "")) for e in es]
+
     def samples_menu(self) -> List[Item]:
         a = self.app
         out = []
-        for kind, title in (("loop", "Loops"), ("song", "Songs (public domain tunes)"), ("voice", "Voices"), ("texture", "Textures"), ("oneshot", "One-shots"),
-                            ("album", "Wydeeye Records"), ("extra", "Your files")):
+        for kind, title in (("loop", "Loops"), ("song", "Songs (public domain tunes)"), ("voice", "Voices and spoken words"), ("texture", "Textures"), ("oneshot", "One-shots")):
             es = samples.entries(kind)
             if es:
-                out.append(Item(title, sub=lambda es=es: [Item("%s" % e["name"], fn=lambda e=e: a.load_onboard(e["name"]), value=("%d bpm" % e["bpm"]) if e.get("bpm") else "") for e in es], value=str(len(es))))
-        out.append(Item("Wydeeye Records: how to add the album", sub=self.wydeeye) if not samples.entries("album") else Item("Rescan samples folder", fn=lambda: a.say("rescanned"), keep=True))
+                out.append(Item(title, sub=lambda es=es: self._sample_items(es), value=str(len(es))))
+        ms = samples.machines()
+        if ms:
+            out.append(Item("Drum machine sounds", sub=lambda: [Item(m, sub=lambda es=es: self._sample_items(es), value=str(len(es))) for m, es in samples.machines().items()], value=str(len(ms))))
+        cats = samples.sfx_categories()
+        if cats:
+            out.append(Item("Sound effects", sub=lambda: [Item(cat, sub=lambda es=es: self._sample_items(es), value=str(len(es))) for cat, es in samples.sfx_categories().items()], value=str(sum(len(v) for v in cats.values()))))
+        for title, es in samples.groups().items():
+            out.append(Item(title, sub=lambda es=es: self._sample_items(es), value=str(len(es))))
+        out.append(Item("Sound packs and licenses", sub=self.packs_menu))
         return out
 
-    def wydeeye(self) -> List[Item]:
-        return [Item("Free download: wydeeyedrecords.bandcamp.com", dim=True), Item("album/what-i-got-single (enter your email)", dim=True),
-                Item("Then :pack ~/Downloads/the.zip", dim=True), Item("or unzip into sampire/samples/wydeeye-records/", dim=True)]
+    def packs_menu(self) -> List[Item]:
+        out = [Item("%s (%d)" % (p["title"], p["count"]), dim=True, value=p["license"]) for p in samples.packs()]
+        out.append(Item("Details: docs/SOUND_PACKS.md", dim=True))
+        out.append(Item("Your own sounds: add a folder to sampire/samples/", dim=True))
+        return out
+
+    def machines_menu(self) -> List[Item]:
+        a = self.app
+        from .. import machines
+
+        out = []
+        for name, es in samples.machines().items():
+            prof = machines.profile(name)
+            out.append(Item(name, fn=lambda n=name: a.apply_machine(n), value="%d sounds, swing %d%%" % (len(es), round(prof["swing"] * 100))))
+        out.append(Item("Puts 16 sounds on this bank and sets swing, voices and grit", dim=True))
+        return out
 
     def clips_menu(self) -> List[Item]:
         a = self.app

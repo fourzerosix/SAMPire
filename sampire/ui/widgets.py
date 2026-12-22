@@ -129,23 +129,26 @@ class Ctx:
             if fill:
                 self.put(y + r, x, BLOCKS[fill] * width, attr)
 
-    def fader(self, y: int, x: int, h: int, pos: float, selected: bool = False, active: bool = True) -> int:
-        """Vertical fader, 3 columns wide, with a solid two-row knob. Returns the knob's top row."""
+    def fader(self, y: int, x: int, h: int, pos: float, selected: bool = False, active: bool = True, width: int = 3) -> int:
+        """Vertical fader `width` columns wide with a solid two-row knob. Returns the knob's top row."""
+        width = max(int(width), 3)
         pos = min(max(pos, 0.0), 1.0)
         knob = int(round((1.0 - pos) * (h - 2)))
+        mid = x + width // 2
         for r in range(h):
             below = r > knob + 1
-            self.put(y + r, x + 1, "┃" if below else "│", self.c.at(0.25 + 0.7 * pos) if (below and active) else self.c.dim)
+            self.put(y + r, mid, "┃" if below else "│", self.c.at(0.25 + 0.7 * pos) if (below and active) else self.c.dim)
         for p, _ in TAPER:
             r = int(round((1.0 - p) * (h - 1)))
             self.put(y + r, x, "┈", self.c.dim)
-            self.put(y + r, x + 2, "┈", self.c.dim)
+            self.put(y + r, x + width - 1, "┈", self.c.dim)
         zr = int(round((1.0 - db_to_pos(0.0)) * (h - 1)))
         self.put(y + zr, x, "▬", self.c.accent)
-        self.put(y + zr, x + 2, "▬", self.c.accent)
+        self.put(y + zr, x + width - 1, "▬", self.c.accent)
         attr = (self.c.accent if selected else self.c.at(0.4 + 0.6 * pos)) if active else self.c.dim
-        self.put(y + knob, x, "▐█▌", attr)
-        self.put(y + knob + 1, x, "▐█▌", attr)
+        cap = "▐" + "█" * (width - 2) + "▌"
+        self.put(y + knob, x, cap, attr)
+        self.put(y + knob + 1, x, cap, attr)
         return y + knob
 
     def pan_bar(self, y: int, x: int, w: int, pan: float, attr: int) -> None:

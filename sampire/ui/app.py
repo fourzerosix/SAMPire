@@ -20,16 +20,17 @@ from ..engine import Engine
 from ..project import Project, ProjectError
 from ..recorder import ThresholdRecorder
 from ..taste import Taste
+from .features import FeaturesMixin
 from .menu import Menu
 from .themes import THEME_ORDER, THEMES
 from .widgets import db_to_lin, lin_to_db, pos_to_db
 
-PAD_KEYS = "123456qwertyasdfghzxcvbn"
+PAD_KEYS = "1234qwerasdfzxcv"
 CTRL = lambda c: ord(c) - 96
-VIEWS = ["perf", "edit", "seq", "mix", "create", "browse", "diag"]
-VIEW_TITLES = {"perf": "Perform", "edit": "Edit", "seq": "Sequence", "mix": "Mixer", "create": "Create", "browse": "Library", "diag": "Diagnostics"}
-VIEW_ALIASES = {"1": "perf", "2": "edit", "3": "seq", "4": "mix", "5": "create", "6": "browse", "7": "diag", "perform": "perf",
-                "editor": "edit", "sequencer": "seq", "mixer": "mix", "creative": "create", "library": "browse", "lib": "browse",
+VIEWS = ["perf", "edit", "seq", "mix", "tweak", "create", "browse", "diag"]
+VIEW_TITLES = {"perf": "Perform", "edit": "Edit", "seq": "Sequence", "mix": "Mixer", "tweak": "Tweak", "create": "Create", "browse": "Library", "diag": "Diagnostics"}
+VIEW_ALIASES = {"1": "perf", "2": "edit", "3": "seq", "4": "mix", "5": "tweak", "6": "create", "7": "browse", "8": "diag", "perform": "perf",
+                "editor": "edit", "sequencer": "seq", "mixer": "mix", "fx": "tweak", "knobs": "tweak", "creative": "create", "library": "browse", "lib": "browse",
                 "diagnostics": "diag"}
 KIT_FIELDS = ["pads", "mode", "sensitivity", "experimental", "keep_original", "prefer", "length", "style", "taste"]
 MODES = ["hybrid", "transient", "grid", "equal", "silence"]
@@ -38,25 +39,27 @@ LENGTHS = ["any", "short", "long"]
 STYLES = ["auto", "break", "four_floor", "sparse", "euclid", "chops"]
 
 HELP = [
-    "MENU      Esc opens the menu (themes, samples, layout, export...). Esc again goes back.",
-    "VIEWS     F1-F7 or ^N or :view NAME      Perform / Edit / Sequence / Mixer / Create / Library / Diagnostics",
-    "PADS      123456 qwerty asdfgh zxcvbn play 24 pads (Perform and Sequence views; Shift = softer)   arrows move   Tab pads <-> steps",
-    "TRANSPORT Space play/stop    + -  tempo    [ ]  swing    < >  bank    , .  pattern    ^U / ^R  undo / redo",
+    "MENU      Esc opens the menu (themes, samples, machines, layout, export...). Esc again goes back.",
+    "ROOMS     F1-F8 or ^N or :view NAME     Perform / Edit / Sequence / Mixer / Tweak / Create / Library / Diagnostics",
+    "PADS      1234 qwer asdf zxcv play the 16 pads in EVERY room (Shift = softer)    arrows move    Tab pads > steps > EQ",
+    "TRANSPORT Space play/stop    + -  tempo    ^D tap tempo    [ ]  swing    < >  bank    , .  pattern    ^U / ^R  undo / redo",
+    "METRONOME ^K click on/off    ^A count-in (off, 1 bar, 2 bars) before recording    the click is never recorded",
     "PANELS    drag any border with the mouse,  or  ( )  and  { }  resize the main splits.  Esc > Layout resets them",
-    "CREATE    ^G kit   ^P pattern   ^V vary   ^F chop-flip   y keep / n reject in the Create view (teaches your taste)",
-    "CAPTURE   ^T record the output   ^B skip-back to a pad   ^Y resample   ^W save   ^O open   drop a file on the terminal to load it",
+    "CREATE    ^G kit   ^P pattern   ^V vary   ^F chop-flip   y keep / n reject in the Create room (teaches your taste)",
+    "CAPTURE   ^T record the output (with count-in)   ^B skip-back to a pad   ^Y resample   ^W save   ^O file browser   drop a file to load it",
     "EDIT      m add marker  k delete  h/l jump  i/u zoom  p audition  o chops to pads  g auto markers",
     "SEQUENCE  Enter toggle  u/i velocity  p probability  k ratchet  l length  \\ roll view     click a cell to toggle it",
-    "MIXER     left/right strip  up/down fader  PgUp/PgDn 6 dB  0 unity  m mute  s solo  a/d pan   wheel, click and drag faders",
-    "LIBRARY   / search   Enter preview   o open as source   a assign to the selected pad   :tag :rate :fav :similar :pack",
-    "COMMANDS  :  opens the command line (:help).  :demo lofi-keys-78   :prompt chop into 12 pieces, reverse a few, two patterns at 95 bpm",
+    "MIXER     left/right strip  up/down fader  PgUp/PgDn 6 dB  0 unity  m mute  o solo  h/l pan  k clear fx   wheel, click, drag faders",
+    "TWEAK     left/right knob  up/down turn  0 reset  Enter play  l loop it  t auto-replay  i add insert  k remove  m bypass  n/b slot",
+    "LIBRARY   / search   Enter preview   o open as source   p put on the selected pad   :tag :rate :fav :similar :pack",
+    "COMMANDS  :  opens the command line (:help).  :machine tr909   :eq   :insert add delay   :metro   :count 1   :tap   :prompt ...",
 ]
 COMMAND_HELP = (
     "open demo samples clip layout theme chop kit pattern vary flip prompt provider keep reject taste | bpm swing seed | rev pitch stretch rate crush drive lp hp trunc "
     "gain norm stutter mode choke send pan att rel name clear pfilter lfo padbus protect chromatic roll variant variation | "
     "mk (add|del|clear|auto|snap|apply) loop (find|use) stems like | song (add|del|move|clear|on|off|list) | fx (list|master|busN|send_a|send_b|return) | "
     "lib find tag rate fav similar dups pack | midi (ports|learn|follow|out|map) | save load recover wav lufs stems pads busstems midi-file | "
-    "view diag steal backend sample monitor theme quit")
+    "view diag steal backend sample monitor theme quit | machine machines insert (add|rm|clear|mix|set|on|off) eq metro count tap")
 
 
 def _kv(args: List[str]) -> dict:
@@ -71,7 +74,7 @@ def _kv(args: List[str]) -> dict:
     return out
 
 
-class App:
+class App(FeaturesMixin):
     def __init__(self, project: Project, engine: Engine, backend=None, status: str = "", cfg: Optional[dict] = None,
                  library: Optional[libmod.Library] = None, taste: Optional[Taste] = None):
         self.pr, self.eng, self.backend = project, engine, backend
@@ -135,6 +138,7 @@ class App:
         self._chop_cache: tuple = (None, [])
         self._saved_levels: dict = {}
         self.pending_source: Optional[str] = None
+        self.init_features()
         self.engine_sel_sync()
 
     # ------------------------------------------------------------------ helpers
@@ -434,7 +438,13 @@ class App:
         elif c == "demo":
             self.use_source(assetmod.asset_from_array(demo.drum_break(92.0, 2, with_melody=True), "demo-break", origin="demo"))
         elif c in ("open", "o"):
-            self.on_paste(rest)
+            target = os.path.expanduser(rest.strip().strip("'\""))
+            if target and os.path.isdir(target):
+                self.open_browser(start=target)             # a folder opens the browser there
+            elif target:
+                self.on_paste(rest)
+            else:
+                self.open_browser()
         elif c == "chop":
             self.cp.mode = a[0] if a else "hybrid"
             self.cp.pads = int(f(1, 16))
@@ -1029,6 +1039,9 @@ class App:
         if ch == 3:                                          # Ctrl-C always quits, even inside the menu or command line
             self.quit = True
             return
+        if self.fb is not None:
+            self.fb_key(ch)
+            return
         if self.menu.open:
             self.menu.key(ch)
             return
@@ -1038,9 +1051,6 @@ class App:
             return
         if ch == curses.KEY_MOUSE:
             return self._mouse()
-        if ch in (3, CTRL("q")):
-            self.quit = True
-            return
         if ch == ord(":") or ch == CTRL("e"):
             self.begin_command("")
             return
@@ -1053,7 +1063,7 @@ class App:
             else:
                 self.menu.show()
             return
-        for i in range(7):                                   # F1..F7 switch workspace
+        for i in range(8):                                   # F1..F8 switch room
             if ch == curses.KEY_F0 + 1 + i:
                 self.set_view(VIEWS[i])
                 return
@@ -1070,8 +1080,7 @@ class App:
             return
         if self._view_key(ch):
             return
-        if self.view in ("perf", "seq"):
-            self._pad_key(ch)
+        self._pad_key(ch)                                    # pads play in every room
 
     def set_bank(self, i: int) -> None:
         self.bank = i % len(self.pr.banks)
@@ -1086,6 +1095,10 @@ class App:
             path = os.path.join("recordings", time.strftime("take-%Y%m%d-%H%M%S.wav"))
             export.export_audio(path, y, self.pr.sr)
             self.say("saved %s (%.1fs)" % (path, len(y) / self.pr.sr))
+        elif self.count_in_bars:
+            self.eng.count_in(self.count_beats, play=True, record=True)       # clicks first, then the music and the recording start together
+            self.master_recording = True
+            self.say("count-in: %d beats, then recording (the metronome is never recorded)" % self.count_beats)
         else:
             self.eng.start_master_recording()
             self.master_recording = True
@@ -1105,7 +1118,13 @@ class App:
 
     def _global_key(self, ch: int) -> bool:
         if ch == ord(" "):
-            self.eng.stop() if self.eng.playing else self.eng.play()
+            self.toggle_play()
+        elif ch == CTRL("k"):
+            self.toggle_metronome()
+        elif ch == CTRL("a"):
+            self.cycle_count_in()
+        elif ch == CTRL("d"):
+            self.tap_tempo()
         elif ch in (ord("+"), ord("=")):
             self.command("bpm %.1f" % (self.pr.bpm + 1))
         elif ch in (ord("-"), ord("_")):
@@ -1139,7 +1158,7 @@ class App:
         elif ch == CTRL("w"):
             self.command("save")
         elif ch == CTRL("o"):
-            self.begin_command("open ")
+            self.open_browser()
         elif ch == CTRL("l"):
             self.set_theme(THEME_ORDER[(THEME_ORDER.index(self.theme) + 1) % len(THEME_ORDER)])
         elif ch == CTRL("t"):
@@ -1159,8 +1178,10 @@ class App:
             if ch in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_LEFT, curses.KEY_RIGHT):
                 self._arrow_perf(ch)
                 return True
+            if self.focus == "fx" and self.eq_key(ch):
+                return True
             if ch == 9:
-                self.focus = "seq" if self.focus == "pads" else "pads"
+                self.focus = {"pads": "seq", "seq": "fx", "fx": "pads"}[self.focus]
                 return True
             if ch in (10, 13, curses.KEY_ENTER):
                 if self.focus == "seq":
@@ -1243,6 +1264,8 @@ class App:
             return True
         elif v == "mix":
             return self._mix_key(ch, c)
+        elif v == "tweak":
+            return self.tweak_key(ch, c)
         elif v == "create":
             if ch == curses.KEY_UP:
                 self.cp_sel = (self.cp_sel - 1) % len(KIT_FIELDS)
@@ -1276,7 +1299,7 @@ class App:
                 self.browse_audition()
             elif c == "o":
                 self.browse_open()
-            elif c == "a":
+            elif c == "p":
                 self.browse_assign()
             elif c == "/":
                 self.begin_command("find ")
@@ -1412,12 +1435,12 @@ class App:
             self.set_strip_db(s, 0.0)
         elif c == "m":
             self.toggle_mute(s)
-        elif c == "s":
+        elif c == "o":
             self.toggle_solo(s)
-        elif c in ("a", "d") and s["kind"] == "pad":
+        elif c in ("h", "l") and s["kind"] == "pad":
             p = self.pr.pad(s["id"])
-            p.pan = float(np.clip(p.pan + (-0.1 if c == "a" else 0.1), -1, 1))
-        elif c == "c" and s["kind"] == "bus":
+            p.pan = float(np.clip(p.pan + (-0.1 if c == "h" else 0.1), -1, 1))
+        elif c == "k" and s["kind"] == "bus":
             self.eng.buses[s["id"]].fx.clear()
             self.eng.commit_settings()
         else:
@@ -1431,7 +1454,7 @@ class App:
     def _cp_adjust(self, d: int) -> None:
         f, cp = KIT_FIELDS[self.cp_sel], self.cp
         if f == "pads":
-            cp.pads = int(np.clip(cp.pads + d, 2, 24))
+            cp.pads = int(np.clip(cp.pads + d, 2, 16))
         elif f == "mode":
             cp.mode = MODES[(MODES.index(cp.mode) + d) % len(MODES)]
         elif f == "prefer":
@@ -1532,10 +1555,23 @@ class App:
         a = assetmod.load_audio(str(samples.samples_dir() / e["file"]))
         a.name = e["name"]
         a.meta["onboard"] = True
+        if e.get("kind") in ("oneshot", "machine", "sfx") or a.duration < 1.5:
+            self.assign_audio(a.data, e["name"][:8], "import", self.sel)           # a short sound goes on the selected pad
+            p = self.pad
+            p.label = e.get("label", p.label) or p.label
+            self.eng.trigger(self.sel, 1.0)
+            return
         self.use_source(a, hint=e)
         if not self.pr.pattern.events and e.get("kind") != "oneshot":
             self.make_pattern("break" if {"kick", "snare"} <= {p.label for p in self.pr.banks[self.bank].pads} else "chops")
         self.say("%s: %s" % (e["name"], e.get("about", "")))
+
+    def preview_onboard(self, name: str) -> None:
+        e = samples.find(name)
+        if e is None:
+            return
+        a = assetmod.load_audio(str(samples.samples_dir() / e["file"]))
+        self.eng.audition(a.data[: 6 * a.sr])
 
     def onboard_info(self, path: str) -> Optional[dict]:
         try:
@@ -1614,6 +1650,9 @@ class App:
         self.cfg["layout"] = dict(self.lay)
 
     def on_mouse(self, mx: int, my: int, b: int) -> None:
+        if self.fb is not None:
+            self.fb_mouse(mx, my, b)
+            return
         if self.menu.open:
             self.menu.mouse(mx, my, b)
             return
@@ -1636,6 +1675,14 @@ class App:
                 _, idx, y0, h = self.drag
                 strips = self.mix_strips()
                 self.set_strip_db(strips[idx], pos_to_db((y0 + h - 1 - my) / float(max(h - 1, 1))))
+            elif kind == "knob":
+                _, idx, y_start, n0 = self.drag
+                ks = self.knob_list()
+                if idx < len(ks):
+                    ks[idx].set_norm(n0 + (y_start - my) * 0.03) if not ks[idx].options else ks[idx].set_norm(n0 + (y_start - my) * 0.12)
+            elif kind == "eq":
+                _, band, gy, gx, gh, gw = self.drag
+                self._eq_from_mouse(band, mx, my, gy, gx, gh, gw)
             if (b & R) and not moving:
                 self.drag = None
             return
@@ -1646,6 +1693,15 @@ class App:
                     if kind == "fader":
                         s = self.mix_strips()[data]
                         self.set_strip_db(s, self.strip_db(s) + step)
+                        return
+                    if kind == "bpm":
+                        self.set_tempo(self.pr.bpm + step)
+                        return
+                    if kind == "knob":
+                        ks = self.knob_list()
+                        if data < len(ks):
+                            self.kn_sel = data
+                            ks[data].nudge(step)
                         return
                     if kind == "brow":
                         self.br_sel = int(np.clip(self.br_sel - step, 0, max(len(self.results) - 1, 0)))
@@ -1711,6 +1767,30 @@ class App:
                     self.toggle_solo(s)
                 elif kind == "pan" and s["kind"] == "pad":
                     self.pr.pad(s["id"]).pan = float(np.clip((mx - x) / max(w - 1, 1) * 2 - 1, -1, 1))
+            elif kind == "bpm":
+                if b & D:
+                    self.tap_tempo()
+                else:
+                    self.begin_command("bpm ")
+            elif kind == "metro":
+                self.toggle_metronome()
+            elif kind == "count":
+                self.cycle_count_in()
+            elif kind == "knob":
+                ks = self.knob_list()
+                if data < len(ks):
+                    self.kn_sel = data
+                    if b & D:
+                        ks[data].reset()
+                    else:
+                        self.drag = ("knob", data, my, ks[data].norm())
+            elif kind == "eq":
+                band = self._nearest_band(mx, y, x, h, w)
+                self.focus = "fx"
+                self._eq_from_mouse(band, mx, my, y, x, h, w)
+                self.drag = ("eq", band, y, x, h, w)
+            elif kind == "insert":
+                self.ins_sel = data
             elif kind == "param":
                 self.cp_sel = data
                 self._cp_adjust(1 if mx > x + w // 2 else -1)
@@ -1724,8 +1804,37 @@ class App:
                 self.ed_clamp()
             return
 
+    # -- parametric EQ on the curve: x is frequency (log 20 Hz..20 kHz), y is gain (+-15 dB)
+    EQ_F0, EQ_F1, EQ_DB = 20.0, 20000.0, 15.0
+
+    def _eq_xy(self, f: float, g: float, gy: int, gx: int, gh: int, gw: int):
+        x = gx + (np.log(f / self.EQ_F0) / np.log(self.EQ_F1 / self.EQ_F0)) * (gw - 1)
+        y = gy + (1.0 - (g + self.EQ_DB) / (2 * self.EQ_DB)) * (gh - 1)
+        return x, y
+
+    def _nearest_band(self, mx: int, gy: int, gx: int, gh: int, gw: int) -> int:
+        sp = self.peq_spec()
+        if sp is None:
+            return self.eq_band
+        xs = [self._eq_xy(sp["b%d_hz" % n], 0.0, gy, gx, gh, gw)[0] for n in range(1, 5)]
+        return int(np.argmin([abs(mx - x) for x in xs]))
+
+    def _eq_from_mouse(self, band: int, mx: int, my: int, gy: int, gx: int, gh: int, gw: int) -> None:
+        f = self.EQ_F0 * (self.EQ_F1 / self.EQ_F0) ** (float(np.clip((mx - gx) / max(gw - 1, 1), 0, 1)))
+        g = (1.0 - float(np.clip((my - gy) / max(gh - 1, 1), 0, 1))) * 2 * self.EQ_DB - self.EQ_DB
+        self.eq_set(band, freq=f, gain=g)
+
     # ------------------------------------------------------------------ periodic
     def tick(self) -> None:
+        if self._edit_pending and self.auto_audition and self.view == "tweak" and time.time() - self._edit_t > 0.4 and not self.loop_preview:
+            self._edit_pending = False
+            if not self.pad.empty and not any(v.pad == self.sel for v in self.eng.voices):
+                self.eng.trigger(self.sel, 0.9)
+        elif self._edit_pending and time.time() - self._edit_t > 5:
+            self._edit_pending = False
+        if self.loop_preview and (self.view != "tweak" or self.pad.empty):
+            self.loop_preview = False
+            self.eng.release(self.sel)
         t = self.eng.thresh
         if t is not None and t.state == "done":
             self.eng.thresh = None
