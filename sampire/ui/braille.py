@@ -25,6 +25,23 @@ class Canvas:
         for y in range(max(y0, 0), min(y1, self.h - 1) + 1):
             self.set(x, y)
 
+    def line(self, x0: float, y0: float, x1: float, y1: float) -> None:
+        n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 1
+        for i in range(n + 1):
+            t = i / max(n, 1)
+            self.set(int(round(x0 + (x1 - x0) * t)), int(round(y0 + (y1 - y0) * t)))
+
+    def circle(self, cx: float, cy: float, r: float) -> None:
+        for i in range(int(r * 14) + 8):
+            a = 2 * np.pi * i / (int(r * 14) + 8)
+            self.set(int(round(cx + r * np.cos(a))), int(round(cy + r * np.sin(a))))
+
+    def arc(self, cx: float, cy: float, r: float, deg0: float, deg1: float) -> None:
+        steps = int(abs(deg1 - deg0) / 4) + 2
+        for i in range(steps + 1):
+            a = np.radians(deg0 + (deg1 - deg0) * i / steps)
+            self.set(int(round(cx + r * np.cos(a))), int(round(cy + r * np.sin(a))))
+
     def rows(self) -> List[str]:
         return ["".join(chr(0x2800 + int(v)) for v in row) for row in self.buf]
 

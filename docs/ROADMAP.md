@@ -25,8 +25,15 @@ Legend: [x] shipped, [ ] not yet.
 - [x] 35 onboard CC0 sounds, public-domain clip library, Wydeeye Records folder
 - [x] ALSA/PortAudio/RtMidi noise captured; MIDI fails soft with a reason
 
+## 0.4 browser, knobs, sounds, pipeline
+- [x] File browser, 16 beveled pads in every room, Tweak room with live knobs
+- [x] Insert FX per pad with wet percentages, parametric EQ
+- [x] Metronome, count-in, tap tempo, tempo from every room; click never recorded
+- [x] 1,362 bundled sounds, drum machine presets, WydeEyed Records shelf
+- [x] GitHub workflows, Pages site, RELEASING.md
+
 ## Next: testing on real hardware (this is the point of the GitHub release)
-- [ ] Audio output and input on Linux, macOS and Rocky 9; latency and dropout report
+- [ ] Audio output and input on Linux, macOS and Rocky 9; latency and dropout report (and check the metronome click level and count-in feel on real speakers)
 - [ ] A real MIDI pad controller (notes, CC, learn, hot-plug) and a real MIDI clock source
 - [ ] Demucs end to end; a real VST3 through Pedalboard
 - [ ] Tune classification and key detection on real recordings (collect failures as test cases)
@@ -37,3 +44,6 @@ Legend: [x] shipped, [ ] not yet.
 - [ ] Hardware controller profiles with LED feedback
 - [ ] GUI frontend
 - [ ] Native engine (see NOTES_DIGEST.md)
+- [ ] Per-step insert automation, send-style (parallel) insert mode
+- [ ] More packs (check each license; see `docs/SOUND_PACKS.md`)
+- [ ] Verify the licensing of the vintage drum machine samples with their rights holders, or replace them with synthesized or recorded-by-us equivalents

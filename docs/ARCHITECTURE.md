@@ -50,7 +50,7 @@ from the sequencer tick position and a thread sends them. Both are best effort: 
 ## Data model
 
 - `AudioAsset`: id, name, float32 (n, 2) at 48 kHz, file path, content hash, analysis cache, lineage metadata.
-- `Pad`: asset id + frame region + `Recipe` + playback settings. The rendered sample is derived and never saved.
+- `Pad`: asset id + frame region + `Recipe` + playback settings, drive and bit-crush, and up to four insert specs. The rendered sample is derived and never saved.
 - `Recipe`: ordered ops + seed. `apply(region)` is deterministic.
 - `Pattern`: bars, step grid, swing, humanize, pad offsets, list of `Event` (tick, pad, velocity, length, probability, ratchet, condition, parameter locks).
 - `Project`: assets, 4 banks, patterns, song, tempo, seed, effect settings, undo/redo snapshots.
@@ -77,3 +77,22 @@ _quiet.py  keeps ALSA/PortAudio/RtMidi writes to file descriptor 2 off the scree
 ```
 
 Layout is a dictionary of fractions (`perf_h`, `perf_v`, `seq_v`, `edit_h`, `create_v`, `browse_v`) clamped to 15-88 percent; each frame the active view registers its borders so the mouse handler can turn a drag into a new fraction. The test suite drives the real interface in a pseudo-terminal and the logic through `App` directly.
+
+
+## Inserts, the click and live knobs (0.4)
+
+```
+voice -> pad insert chain (peq, delay, ...; idle tail 4 s) -> bus[pad.bus] ...
+out = soft_limit(mix)   -> skip-back, master recorder, resample recorder read this
+out + metronome click   -> the audio device only (never a recorder)
+```
+
+- **Per-pad inserts.** `Pad.inserts` is a list of effect specs (`type`, `on`, `mix` plus the effect's parameters). `Engine.refresh_inserts(pad)` makes the engine's chains match: if the types and order are unchanged the parameters are updated in place (`FX.set`), so a knob turn never resets a delay or reverb tail; otherwise the chain is rebuilt. A pad's chain only runs while it has audio or a tail, so idle inserts cost nothing.
+- **`ParamEQFX`** is four biquads (low shelf, two peaks, high shelf). Coefficients are computed on the UI thread and swapped in as one tuple, which is atomic in CPython, so dragging an EQ node cannot tear a block. `response(freqs)` returns the dB curve the interface draws; it is the same math as the audio.
+- **Live knobs.** Each block the engine copies the pad's gain, pan, pitch, filter, LFO, drive and bit-crush settings onto the voices still sounding for that pad (`Voice.apply_live`). That is what makes a looping pad sweep while you turn a knob.
+- **Metronome and count-in.** `_metro_block` produces the click for a block (count-in beats, beats from the sequencer while playing, or a free-running click while stopped). It is added to the returned output *after* the recorders have written the mix, so no recording can contain it. A count-in sets the sequencer start frame one beat after the last click and arms the master recorder for that same frame (`_rec_at`), splitting the block if the music starts in the middle of one.
+
+## The interface layer, 0.4
+
+`ui/features.py` is a mixin on `App` holding the 0.4 behavior (transport helpers, file browser glue, knob model, inserts, EQ, machine presets), `ui/knobs.py` the `Knob` model and braille dial, `ui/filebrowser.py` the browser logic (pure Python, no curses, covered by tests) and `ui/braille.py` gained `line`, `circle` and `arc`. Rooms are F1 to F8; `handle_key` gives the overlay (browser, menu, command line) the key first, then room keys, and finally the pad keys, which is why pads play in every room.
+

@@ -12,7 +12,7 @@ SAMPire is a Python terminal instrument, so the notes were mined for ideas that 
 | Hot-plug and disconnect safety | `MidiManager` rescans every 2 s and survives unplugging (tested with fake ports) |
 | MIDI clock in and out, start/stop/continue, song position | `ClockFollower`, engine clock-out pulses |
 | One set of controllable parameters for UI and hardware | `params.py` registry |
-| Workspaces (performance, sample editor, sequencer, mixer, creative, browser) and a diagnostics panel | seven curses workspaces, F1-F7 |
+| Workspaces (performance, sample editor, sequencer, mixer, creative, browser) and a diagnostics panel | eight curses workspaces, F1-F8 (Tweak added in 0.4) |
 | Creative workspace with accept / reject and previewing | Create workspace: generate, keep, reject (reject undoes) |
 | Voice manager: stealing policies, protected voices | `steal oldest|quietest`, `:protect` |
 | Documented signal flow and tap points (what each recorder hears) | top of `engine.py` and `ARCHITECTURE.md` |

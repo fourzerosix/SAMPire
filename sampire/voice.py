@@ -17,14 +17,15 @@ GRID = 64
 
 class Mod:
     """Per-voice realtime modulation settings (copied from the pad at trigger time)."""
-    __slots__ = ("kind", "cut", "q", "target", "rate", "depth", "shape")
+    __slots__ = ("kind", "cut", "q", "target", "rate", "depth", "shape", "drive", "bits", "down")
 
-    def __init__(self, kind="", cut=2000.0, q=0.9, target="", rate=5.0, depth=0.0, shape="sine"):
+    def __init__(self, kind="", cut=2000.0, q=0.9, target="", rate=5.0, depth=0.0, shape="sine", drive=0.0, bits=16, down=1):
         self.kind, self.cut, self.q = kind, float(cut), float(q)
         self.target, self.rate, self.depth, self.shape = target, float(rate), float(depth), shape
+        self.drive, self.bits, self.down = float(drive), int(bits), int(down)
 
     def active(self) -> bool:
-        return bool(self.kind) or (bool(self.target) and self.depth != 0.0)
+        return bool(self.kind) or (bool(self.target) and self.depth != 0.0) or self.drive > 0.0 or self.bits < 16 or self.down > 1
 
 
 def lfo_value(shape: str, phase: float) -> float:
@@ -41,7 +42,7 @@ def lfo_value(shape: str, phase: float) -> float:
 class Voice:
     __slots__ = ("pad", "data", "rate", "base_rate", "bend", "gains", "gain_lin", "pan", "pos", "loop", "mode", "group", "send_a", "send_b",
                  "a", "d", "sus", "r", "stage", "t", "lvl", "rel_from", "dead", "seq", "started", "tag", "bus", "protect", "mod",
-                 "age", "zi", "sr")
+                 "age", "zi", "sr", "pad_ref", "last_key", "vgain", "pl_gain", "pl_pan", "pl_pitch")
 
     def __init__(self, pad: int, data: np.ndarray, rate: float, gains: np.ndarray, a: int, d: int, sus: float, r: int,
                  loop: bool, mode: str, group: int, send_a: float, send_b: float, seq: int, started: int, tag: int = 0,
@@ -66,6 +67,9 @@ class Voice:
         self.age = 0
         self.zi = np.zeros((2, 2))
         self.sr = sr
+        self.pad_ref = None                      # the pad this voice follows while you turn its knobs
+        self.last_key = None
+        self.vgain, self.pl_gain, self.pl_pan, self.pl_pitch = 1.0, 0.0, 0.0, 0.0
 
     # -- control
     @property
@@ -82,6 +86,21 @@ class Voice:
         self.stage, self.t = 3, 0
         if frames:
             self.r = max(int(frames), 1)
+
+    def apply_live(self, pad, sr: int) -> None:
+        """Follow the pad's current knobs: gain, pan, pitch, sustain, release, filter, LFO, drive and bit crusher."""
+        self.base_rate = 2.0 ** ((pad.pitch + self.pl_pitch + pad.fine / 100.0) / 12.0)
+        self.rate = self.base_rate * self.bend
+        pan = float(np.clip(pad.pan + self.pl_pan, -1.0, 1.0))
+        ang = (pan + 1.0) * np.pi / 4.0
+        self.gain_lin = float(10.0 ** ((pad.gain_db + self.pl_gain) / 20.0) * self.vgain)
+        self.pan = pan
+        self.gains = (np.array([np.cos(ang), np.sin(ang)], dtype=F32) * F32(self.gain_lin * np.sqrt(2.0)))
+        self.sus = float(pad.sustain)
+        if self.stage != 3:
+            self.r = max(int(pad.release * sr), 1)
+        md = Mod(pad.filter_kind, pad.filter_cut, pad.filter_q, pad.lfo_target, pad.lfo_rate, pad.lfo_depth, pad.lfo_shape, pad.drive, pad.crush_bits, pad.crush_down)
+        self.mod = md if md.active() else None
 
     def set_bend(self, mult: float) -> None:
         self.bend = mult
@@ -167,6 +186,10 @@ class Voice:
             b, a = dsp.biquad_coeffs(md.kind, cut, md.q, self.sr)
             tmp, self.zi = lfilter(b, a, tmp, axis=0, zi=self.zi)
             tmp = tmp.astype(F32)
+        if md.drive > 0.0:
+            tmp = dsp.drive(tmp, md.drive)
+        if md.bits < 16 or md.down > 1:
+            tmp = dsp.bitcrush(tmp, md.bits, md.down)
         seg += tmp * F32(amp)
         return ok
 
