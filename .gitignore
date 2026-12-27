@@ -8,3 +8,6 @@ recordings/
 sampire-project/
 *.wav
 !tests/data/*.wav
+*.zip
+.DS_Store
+*.swp

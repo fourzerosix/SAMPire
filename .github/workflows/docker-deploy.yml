@@ -64,6 +64,7 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.names.outputs.images }}
+          flavor: latest=false
           # v0.4.0 -> 0.4.0, 0.4, 0 and latest
           tags: |
             type=semver,pattern={{version}}
@@ -85,10 +86,11 @@ jobs:
 
       - name: Update Docker Hub description
         if: env.DOCKERHUB_TOKEN != ''
+        continue-on-error: true  # needs a Docker Hub token with Read, Write, Delete scope
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ secrets.DOCKERHUB_USERNAME }}/sampire
           short-description: "Terminal sampler, chopper and drum machine with a creative engine and a btop-style braille UI"
-          readme-filepath: ./README.md
+          readme-filepath: ./docker/HUB_README.md

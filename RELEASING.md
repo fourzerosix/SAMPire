@@ -21,8 +21,10 @@ Do these once, before the first release. Each takes a minute.
 3. **GitHub Pages**: repo Settings > Pages > Build and deployment > Source: **GitHub Actions**. Then Settings > Environments >
    `github-pages` > Deployment branches and tags > add a **tag** rule `v*` (the default only allows `main`, which blocks
    release-triggered deploys).
-4. **Docker Hub** (optional): create an access token at https://hub.docker.com/settings/security, then in the repo
+4. **Docker Hub** (optional): create an access token at https://hub.docker.com/settings/security with **Read, Write, Delete**
+   permission (Read & Write can push images but is refused when the workflow updates the repository description), then in the repo
    Settings > Secrets and variables > Actions add `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. Without them only GHCR is published.
+   The Docker Hub page text comes from `docker/HUB_README.md` (Docker Hub caps it at 25,000 bytes, the main README is longer).
 5. **GHCR visibility**: after the first push, open the package at https://github.com/fourzerosix?tab=packages, Package settings,
    and set it to Public.
 6. Settings > Actions > General > Workflow permissions: leave the default; the workflows request what they need.
@@ -37,11 +39,11 @@ make release-check             # version, changelog and clean tree are consisten
 gh release create v0.4.1 --generate-notes      # or the web UI: Releases > Draft a new release
 ```
 
-For the very first release the version is already `0.4.0` and the changelog already has its section, so skip `make bump`:
+For a release whose version and changelog section are already in the tree (0.4.1 ships that way), skip `make bump`:
 
 ```bash
-git add -A && git commit -m "SAMPire 0.4.0" && git push
-gh release create v0.4.0 --title "SAMPire 0.4.0" --generate-notes
+git add -A && git commit -m "SAMPire 0.4.1" && git push
+gh release create v0.4.1 --title "SAMPire 0.4.1" --generate-notes
 ```
 
 The tag must be `v` plus the version in `sampire/__init__.py`. The PyPI workflow refuses to publish if they differ.

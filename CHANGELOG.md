@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+Cleanup and release plumbing. No change to how SAMPire plays or sounds.
+
+- **Repository hygiene:** removed a nested duplicate of the whole project that had been committed inside the `sampire/` package folder (including a second copy of every sound), stray flat copies of 93 Kenney files, tracked `__pycache__` files, `SAMPire.zip`, a demo WAV, upload placeholder files and the unused `mkdocs.yml`. The package is now one copy of the code and one copy of each sound.
+- **Packaging:** the wheel carries every pack (FLAC and Ogg at any depth) and each `pack.json`; the CI package job asserts it.
+- **Tests:** the optional-backends self-test skips under pytest instead of failing on runners without rubberband, aubio or pedalboard.
+- **Docker:** Docker Hub description now comes from `docker/HUB_README.md` (the full README is over Docker Hub's 25,000 byte limit) and a failed description update no longer fails the image push; image tags no longer list `latest` twice; `.dockerignore` keeps the build context small.
+- **Pages:** the site build installs Pillow so gallery thumbnails are generated in CI.
+- `.gitignore` now ignores `*.zip`, `.DS_Store` and `*.swp`.
+
 ## 0.4.0
 
 A file browser, a sound library worth digging through, knobs you can hear, and the plumbing for a one-push release.

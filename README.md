@@ -481,7 +481,7 @@ More: [docs/DESIGN.md](docs/DESIGN.md) (everything, with honest status), [docs/A
 
 ## Status, roadmap, license
 
-**0.4.0.** Everything above is implemented and covered by tests in a headless environment. Real audio and MIDI hardware paths are verified by the author on macOS and Kubuntu; Rocky 9 in ThinLinc is the next confirmation (the ALSA fix above is in, please try it). Not included, on purpose: Ableton Link, a graphical frontend, an out-of-process engine. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**0.4.1.** Everything above is implemented and covered by tests in a headless environment. Real audio and MIDI hardware paths are verified by the author on macOS and Kubuntu; Rocky 9 in ThinLinc is the next confirmation (the ALSA fix above is in, please try it). Not included, on purpose: Ableton Link, a graphical frontend, an out-of-process engine. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Made by Jeremy Bell ([fourzerosix](https://github.com/fourzerosix)), alongside [DanEQ](https://github.com/fourzerosix/DanEQ). Art lives in `assets/images`. Licensed **GPL-3.0-only**. Onboard sounds keep the licenses listed in [docs/SOUND_PACKS.md](docs/SOUND_PACKS.md) (mostly CC0).
 
